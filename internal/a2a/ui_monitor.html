@@ -31,6 +31,7 @@
     <button id="clearTokenBtn" type="button">지우기</button>
   </form>
   <p id="errorBanner" class="error" role="alert" hidden></p>
+  <nav class="work-summary" id="workSummary" aria-label="전체 작업 집계" hidden></nav>
 
   <div class="workspace">
     <section class="board" aria-labelledby="boardHeading">
@@ -38,7 +39,7 @@
         <h2 id="boardHeading">작업 보드</h2>
         <span id="generatedAt" class="muted mono"></span>
       </div>
-      <div class="lanes" id="taskLanes"></div>
+      <div class="work-lanes" id="taskLanes" hidden></div>
       <p class="empty" id="boardPlaceholder">작업 상태를 불러오는 중입니다.</p>
     </section>
 

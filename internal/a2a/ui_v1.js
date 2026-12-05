@@ -61,7 +61,7 @@ window.monitorV1 = (() => {
     const completed = tasks.filter((task) => task.state === "completed").length;
     const { leader, status } = snapshot.coordinator || {};
     $("v1Leader").textContent = leader ? [leader, leaseLabels[status]].filter(Boolean).join(" · ") : "지휘자 공석";
-    $("v1Progress").textContent = `전체 완료 ${completed}/${tasks.length} · 표시 ${visible.length}/${matching.length}`;
+    $("v1Progress").textContent = `최근 완료 ${completed}/${tasks.length} · 표시 ${visible.length}/${matching.length}`;
 
     const nodes = visible.map((task) => `<div class="v1-branch">
       <button type="button" class="v1-worker" data-task-view="v1Workers" data-id="${esc(task.task_id)}" aria-pressed="false">
