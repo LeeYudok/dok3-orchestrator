@@ -179,3 +179,5 @@
   .work-summary a:nth-child(odd) { border-left: 0; }
   .work-summary a:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
+
+.history-filter { margin-bottom: 8px; }

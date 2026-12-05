@@ -129,9 +129,9 @@ claude mcp add dok3orchestrator \
 
 ### Web Dashboard UI
 
-`serve-a2a` serves built-in HTML dashboards at `/`, `/ui`, `/v1/ui`, `/v2/ui`, `/v3/ui`, and `/v4/ui` without requiring a token for the static HTML. `/monitor/snapshot` and `/a2a` remain protected by `RequireToken`.
+`serve-a2a` serves built-in HTML dashboards at `/`, `/ui`, `/v1/ui`, `/v2/ui`, and `/v3/ui` without requiring a token for the static HTML. `/monitor/snapshot` and `/a2a` remain protected by `RequireToken`.
 
-The default dashboard (`/`, `/ui`, and `/v1/ui`) shows full counts for running, input required, failed, and queued tasks. Select a count to jump to its paginated list. The queue lists the oldest tasks first and filters by assignment readiness, approval, dependency, or other constraints. Completed and canceled tasks, the coordinator topology, and the timeline start collapsed. On v1 and v4, bulk cancel applies to the queued and running tasks shown on the board. The server checks each task’s current state before canceling it. The v1 board is available through the authenticated `/monitor/snapshot?view=v1` response.
+The default dashboard (`/`, `/ui`, and `/v1/ui`) shows full counts for running, input required, failed, and queued tasks. Select a count to jump to its paginated list. The queue lists the oldest tasks first and filters by assignment readiness, approval, dependency, or other constraints. Completed and canceled tasks, the coordinator topology, and the timeline start collapsed. The history can be filtered by outcome. In task details, the prompt opens in a Markdown viewer with an expandable source view. The v1 dashboard flags running tasks whose last update exceeds the stale threshold. Bulk cancel applies to the queued and running tasks shown on the board. The dashboard asks for confirmation, and the server checks each task’s current state before canceling it. The v1 board is available through the authenticated `/monitor/snapshot?view=v1` response.
 
 ### Task-Specific Git Worktrees, Groups & Checkpoints
 

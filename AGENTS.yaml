@@ -33,7 +33,7 @@ nodes:
 - {id: cmd, type: go-binary, label: 'Entry point only', path: cmd/dok3orchestrator, module: go.mod}
 - {id: cli, type: go-package, label: 'Subcommands and flags, watch, session/dialog, coord, handoff, queue, recover', path: internal/cli}
 - {id: mcp, type: go-package, label: 'MCP stdio server with concurrent tools, request cancellation and serve-a2a daemon proxy mode', path: internal/mcp}
-- {id: a2a, type: go-package, label: 'A2A HTTP server (serve-a2a), Bearer token auth, monitor snapshot', path: internal/a2a}
+- {id: a2a, type: go-package, label: 'A2A HTTP server (serve-a2a), Bearer token auth, default monitor /v1/ui, alternate views /v2/ui and /v3/ui', path: internal/a2a}
 - {id: identity, type: go-package, label: 'Per-agent credential registry, lifecycle management and authenticated principal for HTTP, MCP and CLI', path: internal/identity}
 - {id: dispatch, type: go-package, label: 'Tool schemas and routing, job loop (until_done, verify, retry, suspend, fallback, preemptive handoff, recovery, review_quorum, parallel_split) and auto-dispatch queue scheduler', path: internal/dispatch}
 - {id: acp, type: go-package, label: 'ACP protocol, resident worker pool, session/list', path: internal/acp}

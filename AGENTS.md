@@ -133,6 +133,7 @@ scripts/check-agents-yaml.sh   # AGENTS.yaml 검증(python3 + PyYAML)
 
 ### 모니터 가용성
 
+- 기본 화면은 `/`, `/ui`, `/v1/ui`에서 제공한다. 별도 화면 경로는 `/v2/ui`와 `/v3/ui`다. 모니터 데이터는 `/monitor/snapshot`에서 인증한 뒤 조회한다.
 - `agents.json` 카드와 `/monitor/snapshot`의 `agents[]`는 `availability`, `resume_at`, `status_reason`, `availability_updated_at`, `coordinator_capable`을 지원한다. 시각은 RFC3339로 쓰고 사유에는 민감정보를 넣지 않는다. 누락·빈 값·유효하지 않은 가용성은 `unknown`이다. 유효하지 않은 값은 레지스트리 경고에 남긴다. 재개 시각이 지나도 가용성은 운영자가 갱신한다.
 
 ### 에이전트 역할

@@ -10,8 +10,10 @@ const workBoardPageSize = 6
 
 // WorkBoard groups all tasks for the v1 operator dashboard.
 type WorkBoard struct {
-	Sections    map[string]WorkSection `json:"sections"`
-	QueueCounts map[string]int         `json:"queue_counts"`
+	Sections     map[string]WorkSection `json:"sections"`
+	QueueCounts  map[string]int         `json:"queue_counts"`
+	Stale        int                    `json:"stale"`
+	HistoryTotal int                    `json:"history_total"`
 }
 
 // WorkSection contains a page of tasks and the full count before pagination.
@@ -26,9 +28,10 @@ type WorkSection struct {
 type WorkTask struct {
 	Task
 	QueueStatus string `json:"queue_status,omitempty"`
+	Stale       bool   `json:"stale,omitempty"`
 }
 
-func buildWorkBoard(tasks []board.Task) *WorkBoard {
+func buildWorkBoard(tasks []board.Task, isStale func(board.Task) bool) *WorkBoard {
 	out := &WorkBoard{
 		Sections:    make(map[string]WorkSection, 5),
 		QueueCounts: make(map[string]int, 5),
@@ -38,6 +41,10 @@ func buildWorkBoard(tasks []board.Task) *WorkBoard {
 	for _, task := range tasks {
 		item := WorkTask{Task: buildTask(task)}
 		section := workSection(task.State)
+		if isStale != nil && isStale(task) {
+			item.Stale = true
+			out.Stale++
+		}
 		if section == "queue" {
 			queuedAt[task.TaskID] = task.CreatedAt
 			prerequisite := prerequisites[task.TaskID]
@@ -95,22 +102,21 @@ func queueStatus(task board.Task, prerequisite string) string {
 	}
 }
 
-// Page builds the response without mutating the cached board. The queue filter
-// applies to the queue list only. QueueCounts always describe the whole queue.
-func (b *WorkBoard) Page(pages map[string]int, queueFilter string) *WorkBoard {
-	out := &WorkBoard{Sections: make(map[string]WorkSection, 5), QueueCounts: b.QueueCounts}
+// Page applies queue and history filters without changing cached tasks or totals.
+func (b *WorkBoard) Page(pages map[string]int, queueFilter, historyFilter string) *WorkBoard {
+	out := &WorkBoard{
+		Sections: make(map[string]WorkSection, 5), QueueCounts: b.QueueCounts,
+		Stale: b.Stale, HistoryTotal: b.Sections["done"].Total,
+	}
 	for _, key := range []string{"progress", "attention", "failed", "queue", "done"} {
 		tasks := b.Sections[key].Tasks
-		total := len(tasks)
-		if key == "queue" && queueFilter != "" {
-			filtered := make([]WorkTask, 0, b.QueueCounts[queueFilter])
-			for _, task := range tasks {
-				if task.QueueStatus == queueFilter {
-					filtered = append(filtered, task)
-				}
-			}
-			tasks, total = filtered, len(filtered)
+		switch {
+		case key == "queue" && queueFilter != "":
+			tasks = filterWorkTasks(tasks, queueFilter, func(task WorkTask) string { return task.QueueStatus })
+		case key == "done" && historyFilter != "":
+			tasks = filterWorkTasks(tasks, historyFilter, func(task WorkTask) string { return task.State })
 		}
+		total := len(tasks)
 		last := max(1, (total+workBoardPageSize-1)/workBoardPageSize)
 		page := min(max(pages[key], 1), last)
 		start := (page - 1) * workBoardPageSize
@@ -122,4 +128,14 @@ func (b *WorkBoard) Page(pages map[string]int, queueFilter string) *WorkBoard {
 		}
 	}
 	return out
+}
+
+func filterWorkTasks(tasks []WorkTask, filter string, value func(WorkTask) string) []WorkTask {
+	var results []WorkTask
+	for _, task := range tasks {
+		if value(task) == filter {
+			results = append(results, task)
+		}
+	}
+	return results
 }
