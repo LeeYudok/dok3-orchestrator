@@ -14,7 +14,7 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 	})
 	h := withHealthz(withPublicUI(RequireToken("secret-token", inner)))
 
-	for _, path := range []string{"/", "/ui"} {
+	for _, path := range []string{"/", "/ui", "/v4/ui"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -26,6 +26,14 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "dok3orchestrator") {
 			t.Fatalf("GET %s body missing dok3orchestrator", path)
+		}
+		if path == "/v4/ui" {
+			body := rec.Body.String()
+			for _, asset := range []string{".lane-progress", "function renderSnapshot()"} {
+				if !strings.Contains(body, asset) {
+					t.Fatalf("GET %s missing embedded asset %q", path, asset)
+				}
+			}
 		}
 	}
 
