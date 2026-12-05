@@ -20,6 +20,7 @@
   ];
   let snapshot;
   let selectedId = "";
+  let selectedView = "taskLanes";
   let displayedDetail = "";
   let lanesMarkup = "";
   let snapshotRequest;
@@ -32,8 +33,13 @@
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
-  const time = (value) => value ? new Date(value).toLocaleTimeString("en-GB", { hourCycle: "h23" }) : "—";
+  const time = (value) => {
+    const date = new Date(typeof value === "number" && value < 1e12 ? value * 1000 : value);
+    return value && !Number.isNaN(date.valueOf()) ? date.toLocaleTimeString("en-GB", { hourCycle: "h23" }) : "—";
+  };
   const canCancel = (task) => task.state === "working" || task.state === "submitted";
+  const format = { esc, label, time, tone, canCancel };
+  const v1 = window.monitorV1;
   const currentTasks = () => snapshot?.tasks || [];
   function authHeaders() {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -88,6 +94,7 @@
   function clearSnapshot() {
     snapshot = undefined;
     clearDetails();
+    v1?.render(null);
     $("taskLanes").innerHTML = lanesMarkup = "";
     for (const id of ["squadCount", "generatedAt", "cmdLease"]) $(id).textContent = "";
     for (const id of ["cmdLeader", "hudPool"]) $(id).textContent = "—";
@@ -136,7 +143,7 @@
   function taskButton(task) {
     const elapsed = Math.floor((Date.parse(snapshot.generated_at) - Date.parse(task.created_at)) / 60_000);
     const stamp = task.state === "working" && elapsed >= 0 ? `${elapsed}분 경과` : time(task.updated_at);
-    return `<button class="task" type="button" data-id="${esc(task.task_id)}" aria-pressed="false">
+    return `<button class="task" type="button" data-task-view="taskLanes" data-id="${esc(task.task_id)}" aria-pressed="false">
       <span class="task-top"><strong>${esc(task.assignee || "미배정")}</strong>
         <span class="task-time mono" title="마지막 갱신 ${esc(time(task.updated_at))}">${esc(stamp)}</span></span>
       <span class="task-meta mono">${esc([task.issue_ref, task.task_id].filter(Boolean).join(" · "))}</span>
@@ -144,8 +151,8 @@
     </button>`;
   }
 
-  function findTaskButton(id) {
-    return [...$("taskLanes").querySelectorAll(".task")].find((button) => button.dataset.id === id);
+  function findTaskButton(id, view = "taskLanes") {
+    return [...$(view).querySelectorAll("[data-task-view]")].find((button) => button.dataset.id === id);
   }
 
   function renderBoard(tasks) {
@@ -156,13 +163,15 @@
       <div class="lane-list">${lanes[key].map(taskButton).join("") || `<p class="empty">${empty}</p>`}</div>
     </section>`).join("");
     if (markup !== lanesMarkup) {
-      const focusId = document.activeElement?.dataset.id;
-      $("taskLanes").innerHTML = lanesMarkup = markup;
+      const root = $("taskLanes");
+      const focusId = root.contains(document.activeElement) ? document.activeElement.dataset.id : "";
+      root.innerHTML = lanesMarkup = markup;
       if (focusId) (findTaskButton(focusId) || $("refreshBtn")).focus({ preventScroll: true });
     }
     for (const button of $("taskLanes").querySelectorAll(".task")) {
       button.setAttribute("aria-pressed", String(button.dataset.id === selectedId));
     }
+    v1?.render(snapshot, selectedId, format);
   }
 
   function renderSnapshot() {
@@ -202,28 +211,6 @@
     return data.result || {};
   }
 
-  function detailMarkup(result, taskId) {
-    const task = result.task || result;
-    const job = task.job || {};
-    const messages = result.messages || task.messages || [];
-    const reply = [...messages].reverse().find((message) => message.intent === "reply")
-      || (messages.length > 1 ? messages.at(-1) : null);
-    const block = (title, value) => value ? `<section><h3>${title}</h3><pre>${esc(value)}</pre></section>` : "";
-    const handoffs = (job.handoffs || []).map((h) => `${h.from} → ${h.to}${h.reason ? ` (${h.reason})` : ""}`);
-    return `<div class="detail-content">
-      <div><h3>${esc(task.title || taskId)}</h3>
-        <p class="muted">${esc([task.assignee, label(task.state), job.session_name || task.session_name, job.phase].filter(Boolean).join(" · "))}</p>
-        ${job.attempts != null ? `<p class="muted">시도 ${esc(job.attempts)} / ${esc(job.max_attempts ?? "—")}</p>` : ""}
-      </div>
-      ${block("작업 지시", job.prompt)}
-      ${block("인계 이력", handoffs.join("\n"))}
-      ${block("대체 에이전트", (job.fallback || []).join(" → "))}
-      ${block("최근 오류", job.last_error)}
-      ${block("완료 보고", reply?.content || reply?.body)}
-      ${canCancel(task) ? '<button class="danger" id="cancelOneBtn" type="button">이 작업 취소</button>' : ""}
-    </div>`;
-  }
-
   const detailKey = (task) => `${task.task_id}|${task.updated_at}|${task.state}`;
 
   async function loadTaskDetail(task) {
@@ -233,7 +220,9 @@
     try {
       const result = await rpc("tasks/get", { task_id: task.task_id }, request.signal);
       if (request.signal.aborted) return;
-      $("detailBox").innerHTML = detailMarkup(result, task.task_id);
+      const historyOpen = $("detailBox").querySelector(".v1-messages")?.open;
+      $("detailBox").innerHTML = monitorDetailMarkup(result, task.task_id, format, v1);
+      if (historyOpen) $("detailBox").querySelector(".v1-messages").open = true;
       displayedDetail = key;
       $("cancelOneBtn")?.addEventListener("click", () => cancelTasks([task]));
     } catch (error) {
@@ -262,10 +251,12 @@
     if ($("cancelOneBtn")) $("cancelOneBtn").disabled = false;
   }
 
-  $("taskLanes").addEventListener("click", (event) => {
-    const id = event.target.closest(".task")?.dataset.id;
+  document.querySelector(".workspace").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-task-view]");
+    const id = button?.dataset.id;
     const task = currentTasks().find((item) => item.task_id === id);
     if (!task) return;
+    selectedView = button.dataset.taskView;
     if (selectedId !== id) {
       selectedId = id;
       displayedDetail = "";
@@ -276,7 +267,7 @@
     $("detailHeading").focus();
     loadTaskDetail(task);
   });
-  $("backToTask").onclick = () => findTaskButton(selectedId)?.focus();
+  $("backToTask").onclick = () => (findTaskButton(selectedId, selectedView) || findTaskButton(selectedId))?.focus();
   $("abortBtn").onclick = () => cancelTasks(currentTasks().filter(canCancel));
   $("refreshBtn").onclick = () => { showError(); refresh({ replace: true }); };
   $("tokenToggleBtn").onclick = () => {

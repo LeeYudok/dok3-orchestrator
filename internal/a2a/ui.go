@@ -7,7 +7,13 @@ import (
 )
 
 //go:embed ui.html
-var uiHTML []byte
+var uiV1Insights []byte
+
+//go:embed ui_v1.css
+var uiV1Style []byte
+
+//go:embed ui_v1.js
+var uiV1Script []byte
 
 //go:embed ui_v2.html
 var uiV2HTML []byte
@@ -15,19 +21,31 @@ var uiV2HTML []byte
 //go:embed ui_v3.html
 var uiV3HTML []byte
 
-//go:embed ui_v4.html
-var uiV4Template []byte
+//go:embed ui_monitor.html
+var uiMonitorTemplate []byte
 
-//go:embed ui_v4.css
-var uiV4Style []byte
+//go:embed ui_monitor.css
+var uiMonitorStyle []byte
 
-//go:embed ui_v4.js
-var uiV4Script []byte
+//go:embed ui_monitor.js
+var uiMonitorScript []byte
 
-var uiV4HTML = bytes.Replace(
-	bytes.Replace(uiV4Template, []byte("/* V4_STYLE */"), uiV4Style, 1),
-	[]byte("/* V4_SCRIPT */"), uiV4Script, 1,
+//go:embed ui_monitor_detail.js
+var uiMonitorDetails []byte
+
+var (
+	uiHTML   = assembleMonitor("v1", uiV1Insights, uiV1Style, uiV1Script)
+	uiV4HTML = assembleMonitor("v4", nil, nil, nil)
 )
+
+func assembleMonitor(version string, extraHTML, extraStyle, extraScript []byte) []byte {
+	page := bytes.Replace(uiMonitorTemplate, []byte("<!-- MONITOR_EXT -->"), extraHTML, 1)
+	page = bytes.Replace(page, []byte(`data-version="`+version+`"`), []byte(`aria-current="page"`), 1)
+	style := bytes.Join([][]byte{uiMonitorStyle, extraStyle}, []byte("\n"))
+	script := bytes.Join([][]byte{extraScript, uiMonitorDetails, uiMonitorScript}, []byte("\n"))
+	page = bytes.Replace(page, []byte("/* MONITOR_STYLE */"), style, 1)
+	return bytes.Replace(page, []byte("/* MONITOR_SCRIPT */"), script, 1)
+}
 
 func serveHTML(w http.ResponseWriter, r *http.Request, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
