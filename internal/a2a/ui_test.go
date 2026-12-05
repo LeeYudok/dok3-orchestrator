@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -84,5 +85,26 @@ func TestMonitorCancellationChecksCurrentTaskState(t *testing.T) {
 				t.Fatalf("task state = %q, %v; want %q", got.State, err, tc.wantState)
 			}
 		})
+	}
+}
+
+func TestV4UIHasNoEmojiOrExternalURLs(t *testing.T) {
+	rec := httptest.NewRecorder()
+	serveUIV4(rec, httptest.NewRequest(http.MethodGet, "/v4/ui", nil))
+	html := rec.Body.String()
+	for name, pattern := range map[string]string{
+		"emoji":        `[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`,
+		"external URL": `(?i)https?://`,
+	} {
+		matches := regexp.MustCompile(pattern).FindAllStringIndex(html, -1)
+		if len(matches) != 0 {
+			t.Errorf("v4 HTML contains %d forbidden %s occurrence(s), first at byte %d", len(matches), name, matches[0][0])
+		}
+	}
+	if !strings.Contains(html, `class="sprite"`) {
+		t.Error("v4 HTML is missing the inline Phosphor icon sprite")
+	}
+	if strings.Contains(html, "confirm(") {
+		t.Error("v4 HTML must confirm destructive actions with inline UI, not window.confirm")
 	}
 }
