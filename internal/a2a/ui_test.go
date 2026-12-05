@@ -3,8 +3,12 @@ package a2a
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/LeeYudok/dok3orchestrator/internal/board"
+	"github.com/LeeYudok/dok3orchestrator/internal/dispatch"
 )
 
 func TestPublicUIAndTokenProtection(t *testing.T) {
@@ -50,5 +54,35 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /monitor/snapshot with token = %d, want 200", rec.Code)
+	}
+}
+
+func TestMonitorCancellationChecksCurrentTaskState(t *testing.T) {
+	store := board.New(filepath.Join(t.TempDir(), "board.json"))
+	handler := NewMux(&dispatch.Dispatcher{Board: store})
+	for _, tc := range []struct {
+		state, wantState string
+		status           int
+	}{
+		{"submitted", "canceled", http.StatusOK},
+		{"working", "canceled", http.StatusOK},
+		{"completed", "completed", http.StatusBadRequest},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			task, err := store.UpsertTask("user", "codex", "example", tc.state, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := `{"jsonrpc":"2.0","id":1,"method":"a2a_task_status","params":{"task_id":"` + task.TaskID + `","state":"canceled","active_only":true}}`
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/a2a", strings.NewReader(body)))
+			if rec.Code != tc.status {
+				t.Fatalf("HTTP status = %d, want %d: %s", rec.Code, tc.status, rec.Body)
+			}
+			got, err := store.GetTask(task.TaskID)
+			if err != nil || got.State != tc.wantState {
+				t.Fatalf("task state = %q, %v; want %q", got.State, err, tc.wantState)
+			}
+		})
 	}
 }

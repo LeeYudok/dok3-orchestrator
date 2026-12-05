@@ -130,7 +130,7 @@ button:disabled { opacity: .54; cursor: default; }
   font: 12px/1.55 var(--mono);
 }
 .detail-content button { justify-self: start; }
-#backToTask { display: none; }
+.details { scroll-margin-top: 12px; }
 
 .agent {
   display: grid;
@@ -158,8 +158,6 @@ button:disabled { opacity: .54; cursor: default; }
 }
 @media (max-width: 1049px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
-  #backToTask:not([hidden]) { display: inline-block; }
-  .details { scroll-margin-top: 12px; }
 }
 @media (max-width: 670px) {
   .lanes { grid-template-columns: minmax(0, 1fr); }

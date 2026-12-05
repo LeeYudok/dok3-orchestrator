@@ -35,7 +35,6 @@
   const time = (value) => value ? new Date(value).toLocaleTimeString("en-GB", { hourCycle: "h23" }) : "—";
   const canCancel = (task) => task.state === "working" || task.state === "submitted";
   const currentTasks = () => snapshot?.tasks || [];
-
   function authHeaders() {
     const token = localStorage.getItem(TOKEN_KEY);
     return token ? { Authorization: "Bearer " + token } : {};
@@ -103,10 +102,10 @@
     const request = snapshotRequest = new AbortController();
     try {
       const response = await fetch("/monitor/snapshot", { headers: authHeaders(), signal: request.signal });
-      if (response.status === 401) {
+      if (response.status === 401 || response.status === 403) {
         clearSnapshot();
         showToken(true);
-        setConnection("error", "인증 필요");
+        setConnection("error", response.status === 403 ? "운영자 권한 필요" : "인증 필요");
         $("boardPlaceholder").textContent = "접속 토큰을 저장하면 작업 상태가 표시됩니다.";
         return;
       }
@@ -174,7 +173,7 @@
     $("cmdLeader").textContent = coordinator.leader || "공석";
     $("cmdLease").textContent = coordinator.lease_until ? `임기 ${coordinator.term ?? "—"} · 만료 ${time(coordinator.lease_until)}` : "";
     const pool = snapshot.pool || {};
-    $("hudPool").textContent = `${pool.total_working ?? 0} / ${pool.max_total || "제한 없음"}`;
+    $("hudPool").textContent = `${pool.running ?? 0} / ${pool.max_total || "제한 없음"}`;
     const agents = snapshot.agents || [];
     $("squadCount").textContent = `${agents.length}명`;
     $("squadGrid").innerHTML = agents.map((agent) => {
@@ -192,14 +191,14 @@
     $("abortBtn").disabled = canceling || !tasks.some(canCancel);
   }
 
-  async function rpc(method, taskId, signal) {
+  async function rpc(method, params, signal) {
     const response = await fetch("/a2a", {
       method: "POST", signal,
       headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { task_id: taskId } }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
     const data = await response.json();
-    if (!response.ok || data.error) throw new Error(data.error?.message || `HTTP ${response.status}`);
+    if (!response.ok || data.error) throw new Error(data.error?.message || data.error || `HTTP ${response.status}`);
     return data.result || {};
   }
 
@@ -232,7 +231,7 @@
     detailRequest?.abort();
     const request = detailRequest = new AbortController();
     try {
-      const result = await rpc("tasks/get", task.task_id, request.signal);
+      const result = await rpc("tasks/get", { task_id: task.task_id }, request.signal);
       if (request.signal.aborted) return;
       $("detailBox").innerHTML = detailMarkup(result, task.task_id);
       displayedDetail = key;
@@ -252,11 +251,13 @@
     canceling = true;
     $("abortBtn").disabled = true;
     if ($("cancelOneBtn")) $("cancelOneBtn").disabled = true;
-    const results = await Promise.allSettled(tasks.map((task) => rpc("tasks/cancel", task.task_id)));
+    const results = await Promise.allSettled(tasks.map((task) =>
+      rpc("a2a_task_status", { task_id: task.task_id, state: "canceled", active_only: true })));
     canceling = false;
-    const failed = results.filter((result) => result.status === "rejected").length;
+    const failures = results.filter((result) => result.status === "rejected");
+    const failed = failures.length;
     if (failed < tasks.length) pushLog(`작업 ${tasks.length - failed}건 취소`);
-    showError(failed ? `작업 ${failed}건을 취소하지 못했습니다. 접속 토큰의 권한을 확인하세요.` : "");
+    showError(failed ? `작업 ${failed}건을 취소하지 못했습니다. ${failures[0].reason.message}` : "");
     await refresh({ replace: true });
     if ($("cancelOneBtn")) $("cancelOneBtn").disabled = false;
   }
@@ -272,7 +273,7 @@
     }
     renderBoard(currentTasks());
     $("backToTask").hidden = false;
-    if (matchMedia("(max-width: 1049px)").matches) $("detailHeading").focus();
+    $("detailHeading").focus();
     loadTaskDetail(task);
   });
   $("backToTask").onclick = () => findTaskButton(selectedId)?.focus();
@@ -294,7 +295,6 @@
   }
   $("tokenBar").onsubmit = (event) => { event.preventDefault(); updateToken($("tokenInput").value.trim()); };
   $("clearTokenBtn").onclick = () => { $("tokenInput").value = ""; updateToken(""); $("tokenInput").focus(); };
-  $("tokenInput").value = localStorage.getItem(TOKEN_KEY) || "";
   setInterval(() => { if ($("autoToggle").checked) refresh(); }, 3000);
   refresh();
 })();

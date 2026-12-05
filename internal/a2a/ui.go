@@ -54,7 +54,7 @@ func serveUIV4(w http.ResponseWriter, r *http.Request) {
 	serveHTML(w, r, uiV4HTML)
 }
 
-// withPublicUI 는 GET/HEAD /, /ui, /v1/ui, /v2/ui 경로에 토큰 없이 정적 대시보드 HTML 을 제공한다.
+// withPublicUI 는 GET/HEAD /, /ui, /v1/ui~ /v4/ui 경로에 토큰 없이 정적 대시보드 HTML 을 제공한다.
 // 보드 데이터(/monitor/snapshot, /a2a)는 여전히 RequireToken 뒤에서 보호된다.
 func withPublicUI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
