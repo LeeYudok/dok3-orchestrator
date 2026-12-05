@@ -3,6 +3,7 @@ package a2a
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,7 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 	})
 	h := withHealthz(withPublicUI(RequireToken("secret-token", inner)))
 
-	for _, path := range []string{"/", "/ui"} {
+	for _, path := range []string{"/", "/ui", "/v4/ui"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -42,5 +43,20 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /monitor/snapshot with token = %d, want 200", rec.Code)
+	}
+}
+
+func TestV4UIHasNoEmojiOrExternalURLs(t *testing.T) {
+	rec := httptest.NewRecorder()
+	serveUIV4(rec, httptest.NewRequest(http.MethodGet, "/v4/ui", nil))
+	html := rec.Body.String()
+	forbidden := map[string]string{
+		"emoji":        `[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`,
+		"external URL": `(?i)https?://`,
+	}
+	for name, pattern := range forbidden {
+		if matches := regexp.MustCompile(pattern).FindAllStringIndex(html, -1); len(matches) != 0 {
+			t.Errorf("v4 HTML contains %d forbidden %s occurrence(s), first at byte %d", len(matches), name, matches[0][0])
+		}
 	}
 }
