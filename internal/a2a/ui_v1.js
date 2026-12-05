@@ -2,6 +2,7 @@ window.monitorV1 = (() => {
   const $ = (id) => document.getElementById(id);
   let current;
   let markup = {};
+  const leaseLabels = { active: "활성", expired: "만료", revoked: "박탈", handed_off: "인계됨" };
 
   function duration(ms) {
     const seconds = Math.round(Math.max(0, ms) / 1000);
@@ -58,7 +59,8 @@ window.monitorV1 = (() => {
     const matching = filter ? tasks.filter((task) => task.state === filter) : tasks;
     const visible = matching.slice(0, 8);
     const completed = tasks.filter((task) => task.state === "completed").length;
-    $("v1Leader").textContent = snapshot.coordinator?.leader || "지휘자 공석";
+    const { leader, status } = snapshot.coordinator || {};
+    $("v1Leader").textContent = leader ? [leader, leaseLabels[status]].filter(Boolean).join(" · ") : "지휘자 공석";
     $("v1Progress").textContent = `전체 완료 ${completed}/${tasks.length} · 표시 ${visible.length}/${matching.length}`;
 
     const nodes = visible.map((task) => `<div class="v1-branch">
@@ -74,8 +76,9 @@ window.monitorV1 = (() => {
   }
 
   function messages(job, items, { esc, time }) {
+    const evidence = job.verdict_evidence || job.evidence;
     return `${job.verdict ? `<p>판정 <strong>${esc(job.verdict)}</strong></p>` : ""}
-      ${job.evidence ? `<section><h3>검증 근거</h3><pre>${esc(job.evidence)}</pre></section>` : ""}
+      ${evidence ? `<section><h3>검증 근거</h3><pre>${esc(evidence)}</pre></section>` : ""}
       <details class="v1-messages">
         <summary>전체 메시지 <span class="muted mono">${items.length}</span></summary>
         ${items.map((message) => `<section class="v1-message">

@@ -163,8 +163,9 @@
       <div class="lane-list">${lanes[key].map(taskButton).join("") || `<p class="empty">${empty}</p>`}</div>
     </section>`).join("");
     if (markup !== lanesMarkup) {
-      const focusId = document.activeElement?.dataset.id;
-      $("taskLanes").innerHTML = lanesMarkup = markup;
+      const root = $("taskLanes");
+      const focusId = root.contains(document.activeElement) ? document.activeElement.dataset.id : "";
+      root.innerHTML = lanesMarkup = markup;
       if (focusId) (findTaskButton(focusId) || $("refreshBtn")).focus({ preventScroll: true });
     }
     for (const button of $("taskLanes").querySelectorAll(".task")) {
