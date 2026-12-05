@@ -1,6 +1,7 @@
 package a2a
 
 import (
+	"bytes"
 	_ "embed"
 	"net/http"
 )
@@ -15,7 +16,18 @@ var uiV2HTML []byte
 var uiV3HTML []byte
 
 //go:embed ui_v4.html
-var uiV4HTML []byte
+var uiV4Template []byte
+
+//go:embed ui_v4.css
+var uiV4Style []byte
+
+//go:embed ui_v4.js
+var uiV4Script []byte
+
+var uiV4HTML = bytes.Replace(
+	bytes.Replace(uiV4Template, []byte("/* V4_STYLE */"), uiV4Style, 1),
+	[]byte("/* V4_SCRIPT */"), uiV4Script, 1,
+)
 
 func serveHTML(w http.ResponseWriter, r *http.Request, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -42,7 +54,7 @@ func serveUIV4(w http.ResponseWriter, r *http.Request) {
 	serveHTML(w, r, uiV4HTML)
 }
 
-// withPublicUI 는 GET/HEAD /, /ui, /v1/ui, /v2/ui 경로에 토큰 없이 정적 대시보드 HTML 을 제공한다.
+// withPublicUI 는 GET/HEAD /, /ui, /v1/ui~ /v4/ui 경로에 토큰 없이 정적 대시보드 HTML 을 제공한다.
 // 보드 데이터(/monitor/snapshot, /a2a)는 여전히 RequireToken 뒤에서 보호된다.
 func withPublicUI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

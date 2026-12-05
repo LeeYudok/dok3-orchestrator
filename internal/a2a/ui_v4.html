@@ -3,492 +3,76 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>SQUAD COMMAND · v4 Game HUD</title>
-<style>
-  :root {
-    --bg: #090b10;
-    --panel: #10141d;
-    --card: #161c28;
-    --border: #242d3f;
-    --text: #eef2fb;
-    --muted: #8b96ad;
-    --gold: #fbbf24;
-    --gold-bg: rgba(251, 191, 36, 0.14);
-    --cyan: #38bdf8;
-    --cyan-bg: rgba(56, 189, 248, 0.15);
-    --green: #34d399;
-    --green-bg: rgba(52, 211, 153, 0.15);
-    --red: #f87171;
-    --red-bg: rgba(248, 113, 113, 0.15);
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 12.5px; line-height: 1.45; }
-  .mono { font-family: var(--mono); font-size: 11px; }
-  .muted { color: var(--muted); }
-  .hidden { display: none !important; }
-
-  /* Top Commander HUD */
-  header {
-    position: sticky; top: 0; z-index: 40;
-    background: rgba(12, 16, 24, 0.94); backdrop-filter: blur(10px);
-    border-bottom: 2px solid var(--border);
-    padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  }
-  .cmd-banner {
-    display: flex; align-items: center; gap: 10px;
-    background: var(--gold-bg); border: 1px solid var(--gold); border-radius: 8px; padding: 5px 12px;
-  }
-  .cmd-banner.flash { animation: cmd-flash 1.2s ease; }
-  @keyframes cmd-flash { 0%,100% { box-shadow: none; } 50% { box-shadow: 0 0 22px var(--gold); } }
-  .hud-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .pill { background: var(--card); border: 1px solid var(--border); border-radius: 7px; padding: 4px 10px; font-weight: 600; }
-  button, input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; outline: none; }
-  button { cursor: pointer; font-weight: 600; }
-  button:hover { border-color: #3b4963; background: #1d2536; }
-  .abort-btn { background: var(--red-bg); border-color: var(--red); color: #fecaca; }
-  .wake-btn { background: var(--gold-bg); border-color: var(--gold); color: var(--gold); font-size: 11px; padding: 2px 8px; }
-
-  .token-bar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 7px 16px; display: flex; align-items: center; gap: 8px; }
-  .token-bar input { width: 260px; font-family: var(--mono); }
-  .error-banner { margin: 8px 16px 0; padding: 7px 12px; border: 1px solid var(--red); background: var(--red-bg); color: #fecaca; border-radius: 6px; display: none; }
-
-  /* Main Layout */
-  .wrap { max-width: 1760px; margin: 0 auto; padding: 12px 16px 24px; display: grid; grid-template-columns: minmax(0, 1.45fr) 380px; gap: 12px; align-items: start; }
-  @media (max-width: 1120px) { .wrap { grid-template-columns: 1fr; } }
-  .left { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-  .panel-head { padding: 8px 12px; border-bottom: 1px solid var(--border); background: #131824; display: flex; align-items: center; justify-content: space-between; }
-  .panel-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-
-  /* Squad Units Grid */
-  .squad { padding: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-  .unit {
-    background: var(--card); border: 1.5px solid var(--border); border-radius: 9px; padding: 10px;
-    display: flex; flex-direction: column; gap: 6px; position: relative;
-  }
-  .unit.u-working { border-color: var(--cyan); box-shadow: 0 0 16px rgba(56,189,248,0.22); }
-  .unit.u-idle { border-color: rgba(52,211,153,0.45); }
-  .unit.u-dead { opacity: 0.65; border-color: var(--red); background: #121016; }
-  .unit-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .unit-name { font-weight: 800; font-size: 13px; font-family: var(--mono); }
-  .u-badge { font-size: 10px; font-weight: 800; padding: 1px 7px; border-radius: 999px; text-transform: uppercase; }
-  .ub-work { background: var(--cyan-bg); color: var(--cyan); }
-  .ub-idle { background: var(--green-bg); color: var(--green); }
-  .ub-dead { background: var(--red-bg); color: var(--red); }
-  .speech {
-    background: #0b0e15; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
-    font-size: 11.5px; min-height: 36px; display: flex; flex-direction: column; justify-content: center;
-  }
-
-  /* 3-Lane Battlefield */
-  .lanes { padding: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  @media (max-width: 820px) { .lanes { grid-template-columns: 1fr; } }
-  .lane { background: #0c1018; border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 7px; min-height: 220px; }
-  .lane-head { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; display: flex; justify-content: space-between; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
-  .lane-group { display: flex; flex-direction: column; gap: 5px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 7px; padding: 6px; }
-  .lane-group-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 800; color: var(--cyan); padding: 0 2px 3px; border-bottom: 1px dashed var(--border); }
-  .t-card {
-    background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--muted);
-    border-radius: 6px; padding: 7px 9px; cursor: pointer;
-  }
-  .t-card:hover { background: #1c2433; }
-  .t-card.selected { outline: 1.5px solid #fff; }
-  .t-card.st-working { border-left-color: var(--cyan); }
-  .t-card.st-submitted { border-left-color: var(--gold); }
-  .t-card.st-completed { border-left-color: var(--green); }
-  .t-card.st-input-required { border-left-color: var(--gold); }
-  .t-card.st-failed, .t-card.st-canceled { border-left-color: var(--red); }
-
-  /* Right Inspector & Battle Log */
-  .right { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 62px; }
-  .insp-body { padding: 12px; max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-  .sec-lbl { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 3px; }
-  pre { margin: 0; padding: 8px 10px; border-radius: 6px; background: #080b10; border: 1px solid var(--border); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow-y: auto; }
-  .log-box { padding: 8px 12px; max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
-</style>
+<title>작업 모니터 · dok3orchestrator</title>
+<style>/* V4_STYLE */</style>
 </head>
 <body>
-<header>
-  <div id="cmdBanner" class="cmd-banner">
-    <span style="font-size:15px;">👑</span>
-    <div>
-      <div style="font-weight:800;font-size:12.5px;">COMMANDER: <span id="cmdLeader" class="mono">-</span></div>
-      <div class="mono muted" style="font-size:10.5px;">Term <span id="cmdTerm">-</span> · Lease <span id="cmdLease">-</span></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <nav class="versions" aria-label="모니터 버전">
+      <a href="/v1/ui">v1</a><a href="/v2/ui">v2</a><a href="/v3/ui">v3</a><a href="/v4/ui" aria-current="page">v4</a>
+    </nav>
+    <div class="controls">
+      <label class="auto"><input type="checkbox" id="autoToggle" checked /> 3초마다 갱신</label>
+      <button id="refreshBtn" type="button">새로고침</button>
+      <button id="tokenToggleBtn" type="button" aria-expanded="false" aria-controls="tokenBar">접속 설정</button>
     </div>
   </div>
-  <div class="hud-pills">
-    <div class="pill">SYNC: <span id="hudSync" class="mono">0%</span></div>
-    <div class="pill">POOL: <span id="hudPool" class="mono">0/0</span></div>
-    <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="autoToggle" checked />AUTO 3S</label>
-    <button id="refreshBtn">REFRESH</button>
-    <button id="tokenToggleBtn">TOKEN</button>
-    <button id="abortBtn" class="abort-btn">ABORT ALL</button>
-  </div>
 </header>
-
-<div id="tokenBar" class="token-bar hidden">
-  <span class="muted">Bearer Token:</span>
-  <input id="tokenInput" type="password" placeholder="Paste A2A_SERVER_TOKEN" />
-  <button id="saveTokenBtn">Save</button>
-  <button id="clearTokenBtn">Clear</button>
-</div>
-<div id="errorBanner" class="error-banner"></div>
-
-<main class="wrap">
-  <div class="left">
-    <!-- Squad Units -->
-    <section class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Squad Units (누가 뭘 처리 중인가)</span>
-        <span id="squadCount" class="mono muted">0 units</span>
-      </div>
-      <div id="squadGrid" class="squad"></div>
-    </section>
-
-    <!-- 3-Lane Battlefield -->
-    <section class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Mission Battlefield (대기 → 진행 중 → 완료/실패)</span>
-        <span id="generatedAt" class="mono muted">-</span>
-      </div>
-      <div class="lanes">
-        <div class="lane">
-          <div class="lane-head" style="color:var(--gold);"><span>QUEUED</span><span id="cntQ" class="mono">0</span></div>
-          <div id="laneQ" style="display:flex;flex-direction:column;gap:6px;"></div>
-        </div>
-        <div class="lane">
-          <div class="lane-head" style="color:var(--cyan);"><span>IN BATTLE</span><span id="cntW" class="mono">0</span></div>
-          <div id="laneW" style="display:flex;flex-direction:column;gap:6px;"></div>
-        </div>
-        <div class="lane">
-          <div class="lane-head" style="color:var(--green);"><span>CLEARED / ERR</span><span id="cntD" class="mono">0</span></div>
-          <div id="laneD" style="display:flex;flex-direction:column;gap:6px;"></div>
-        </div>
-      </div>
-    </section>
+<main class="page">
+  <div class="overview">
+    <h1>작업 모니터</h1>
+    <p class="connection" id="connection" role="status" data-state="loading">연결 중</p>
   </div>
+  <form id="tokenBar" class="token-bar" hidden>
+    <label for="tokenInput">접속 토큰</label>
+    <input id="tokenInput" type="password" autocomplete="off" />
+    <button type="submit">저장</button>
+    <button id="clearTokenBtn" type="button">지우기</button>
+  </form>
+  <p id="errorBanner" class="error" role="alert" hidden></p>
 
-  <aside class="right">
-    <section class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Mission Brief &amp; Report</span>
-        <span id="detailTitle" class="mono muted">-</span>
+  <div class="workspace">
+    <section class="board" aria-labelledby="boardHeading">
+      <div class="section-head">
+        <h2 id="boardHeading">작업 보드</h2>
+        <span id="generatedAt" class="muted mono"></span>
       </div>
-      <div id="detailBox" class="insp-body"><div class="muted" style="padding:16px;text-align:center;">Click any mission card</div></div>
+      <div class="lanes" id="taskLanes"></div>
+      <p class="empty" id="boardPlaceholder">작업 상태를 불러오는 중입니다.</p>
     </section>
 
-    <section class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Live Battle Log</span>
-        <span id="logCount" class="mono muted">0</span>
+    <section class="details" aria-labelledby="detailHeading">
+      <div class="section-head detail-head">
+        <h2 id="detailHeading" tabindex="-1">작업 상세</h2>
+        <button id="backToTask" type="button" hidden>작업 보드로</button>
       </div>
-      <div id="logBox" class="log-box"><div class="muted">Monitoring squad events...</div></div>
+      <div id="detailBox"><p class="empty">작업을 선택하면 상세 정보가 표시됩니다.</p></div>
     </section>
-  </aside>
+
+    <section class="agents" aria-labelledby="agentsHeading">
+      <div class="section-head">
+        <h2 id="agentsHeading">에이전트</h2>
+        <span id="squadCount" class="muted mono"></span>
+      </div>
+      <div id="squadGrid"><p class="empty">에이전트 상태를 불러오는 중입니다.</p></div>
+    </section>
+
+    <aside class="operations" aria-label="운영 정보">
+      <dl class="system">
+        <div><dt>지휘자</dt><dd id="cmdLeader">—</dd><dd id="cmdLease" class="muted"></dd></div>
+        <div><dt>사용 중인 슬롯</dt><dd id="hudPool" class="mono">—</dd></div>
+      </dl>
+      <details class="activity">
+        <summary>이 화면의 변경 기록 <span id="logCount" class="muted mono">0</span></summary>
+        <div id="logBox"><p class="empty">아직 기록된 변경이 없습니다.</p></div>
+      </details>
+      <div class="operation-actions">
+        <button id="abortBtn" type="button" class="danger" disabled>표시된 대기·진행 작업 취소</button>
+      </div>
+    </aside>
+  </div>
 </main>
-
-<script>
-(() => {
-  const TOKEN_KEY = "dok3_a2a_token";
-  const $ = (id) => document.getElementById(id);
-  let snapshot = null;
-  let selectedTaskId = "";
-  let timer = null;
-  let lastLeader = "";
-  let prevStates = new Map();
-  const logs = [];
-
-  const savedToken = localStorage.getItem(TOKEN_KEY) || "";
-  $("tokenInput").value = savedToken;
-  if (!savedToken) $("tokenBar").classList.remove("hidden");
-  $("tokenToggleBtn").onclick = () => $("tokenBar").classList.toggle("hidden");
-  $("saveTokenBtn").onclick = () => {
-    const v = $("tokenInput").value.trim();
-    if (v) { localStorage.setItem(TOKEN_KEY, v); $("tokenBar").classList.add("hidden"); }
-    else localStorage.removeItem(TOKEN_KEY);
-    refresh();
-  };
-  $("clearTokenBtn").onclick = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    $("tokenInput").value = "";
-    $("tokenBar").classList.remove("hidden");
-    refresh();
-  };
-
-  function authHeaders() {
-    const t = localStorage.getItem(TOKEN_KEY) || "";
-    return t ? { "Authorization": "Bearer " + t } : {};
-  }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  }
-  function toMs(ts) {
-    if (!ts) return 0;
-    if (typeof ts === "number") return ts < 1e12 ? ts * 1000 : ts;
-    if (typeof ts === "string" && /^\d+(\.\d+)?$/.test(ts.trim())) {
-      const n = Number(ts.trim());
-      return n < 1e12 ? n * 1000 : n;
-    }
-    const d = new Date(ts).getTime();
-    return isNaN(d) ? 0 : d;
-  }
-  function fmtDur(ms) {
-    const s = Math.max(0, Math.floor(ms / 1000));
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    if (h > 0) return `${h}h ${m}m ${s % 60}s`;
-    return m > 0 ? `${m}m ${s % 60}s` : `${s}s`;
-  }
-  function shortTime(ts) {
-    const ms = toMs(ts);
-    return ms ? new Date(ms).toLocaleTimeString() : "-";
-  }
-  function showError(msg) {
-    const el = $("errorBanner");
-    el.style.display = msg ? "block" : "none";
-    el.textContent = msg || "";
-  }
-  function pushLog(msg) {
-    logs.unshift(`[${new Date().toLocaleTimeString()}] ${msg}`);
-    if (logs.length > 40) logs.pop();
-    $("logCount").textContent = logs.length;
-    $("logBox").innerHTML = logs.map((l) => `<div class="mono">${esc(l)}</div>`).join("");
-  }
-
-  async function refresh() {
-    try {
-      const res = await fetch("/monitor/snapshot", { headers: authHeaders() });
-      if (res.status === 401) $("tokenBar").classList.remove("hidden");
-      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
-      snapshot = await res.json();
-      showError("");
-
-      const leader = snapshot.coordinator?.leader || "none";
-      if (lastLeader && lastLeader !== leader) {
-        pushLog(`👑 Commander changed: ${lastLeader} → ${leader}`);
-        $("cmdBanner").classList.remove("flash");
-        void $("cmdBanner").offsetWidth;
-        $("cmdBanner").classList.add("flash");
-      }
-      lastLeader = leader;
-
-      const tasks = snapshot.tasks || [];
-      tasks.forEach((t) => {
-        const prev = prevStates.get(t.task_id);
-        if (prev && prev !== t.state) pushLog(`${t.assignee}: ${t.task_id} (${prev} → ${t.state})`);
-        prevStates.set(t.task_id, t.state);
-      });
-
-      if (!selectedTaskId && tasks.length > 0) selectedTaskId = tasks[0].task_id;
-      render();
-      if (selectedTaskId) loadTaskDetail(selectedTaskId);
-    } catch (e) {
-      showError("Snapshot fetch failed: " + e.message);
-    }
-  }
-
-  function render() {
-    if (!snapshot) return;
-    $("generatedAt").textContent = shortTime(snapshot.generated_at);
-    const c = snapshot.coordinator || {};
-    $("cmdLeader").textContent = c.leader || "none";
-    $("cmdTerm").textContent = c.term ?? "-";
-    $("cmdLease").textContent = shortTime(c.lease_until);
-
-    const allTasks = snapshot.tasks || [];
-    const done = allTasks.filter((t) => t.state === "completed").length;
-    const pct = allTasks.length ? Math.round((done / allTasks.length) * 100) : 0;
-    $("hudSync").textContent = `${done}/${allTasks.length} (${pct}%)`;
-    const p = snapshot.pool || {};
-    $("hudPool").textContent = `${p.total_working ?? 0}/${p.max_total || "∞"}`;
-
-    // Squad Units
-    const agents = snapshot.agents || [];
-    const totalWorking = allTasks.filter((t) => t.state === "working").length;
-    $("squadCount").textContent = `${agents.length} units · ${totalWorking} working`;
-    $("squadGrid").innerHTML = agents.map((a) => {
-      const myTasks = allTasks.filter((t) => t.assignee === a.id && t.state === "working");
-      const isDead = a.availability === "offline" || a.state === "offline" || a.state === "error";
-      const isWork = a.state === "working" || myTasks.length > 0;
-      const cls = isDead ? "u-dead" : isWork ? "u-working" : "u-idle";
-      const bCls = isDead ? "ub-dead" : isWork ? "ub-work" : "ub-idle";
-      const bTxt = isDead ? "💀 OFFLINE" : isWork ? (myTasks.length > 0 ? `⚔️ WORKING (${myTasks.length})` : "⚔️ WORKING") : "🛡️ IDLE";
-      const activeTask = isWork ? (allTasks.find((t) => t.task_id === a.current_task_id) || myTasks[0] || null) : null;
-      const startedAt = activeTask ? (activeTask.created_at || activeTask.updated_at || "") : "";
-      const workDur = startedAt ? fmtDur(Date.now() - toMs(startedAt)) : "-";
-      return `
-        <div class="unit ${cls}">
-          <div class="unit-top">
-            <span class="unit-name">${a.is_coordinator ? "👑 " : ""}${esc(a.id)}</span>
-            <span class="u-badge ${bCls}">${bTxt}</span>
-          </div>
-          <div class="mono muted">${esc(a.role || a.family || "-")} · ${esc(a.model || "-")}</div>
-          <div class="speech">
-            ${isWork
-              ? `<div style="display:flex;justify-content:space-between;gap:6px;"><span class="mono" style="color:var(--cyan);">Target: ${esc(a.current_task_id || "-")}</span><span class="mono elapsed-lbl" style="color:var(--cyan);" data-created="${esc(startedAt)}" data-state="working">⏱ ${esc(workDur)}</span></div><div class="mono muted">${esc(a.current_session || "-")}</div>`
-              : isDead
-                ? `<div style="display:flex;align-items:center;justify-content:space-between;"><span class="muted">Unit down</span><button class="wake-btn" data-wake="${esc(a.id)}">⚡ WAKE</button></div>`
-                : `<span class="muted">Standing by for orders</span>`}
-          </div>
-        </div>`;
-    }).join("");
-
-    document.querySelectorAll("[data-wake]").forEach((btn) => {
-      btn.onclick = () => {
-        const id = btn.getAttribute("data-wake");
-        pushLog(`⚡ Wake/Recover requested for ${id}`);
-        refresh();
-      };
-    });
-
-    // 3-Lane Battlefield
-    const q = allTasks.filter((t) => t.state === "submitted");
-    const w = allTasks.filter((t) => t.state === "working");
-    const d = allTasks.filter((t) => t.state === "completed" || t.state === "failed" || t.state === "canceled" || t.state === "input-required").slice(0, 8);
-    $("cntQ").textContent = q.length;
-    $("cntW").textContent = w.length;
-    $("cntD").textContent = d.length;
-
-    const cardHtml = (t) => {
-      const startedAt = t.created_at || t.updated_at || "";
-      const dur = t.state === "working" ? `⏱ ${fmtDur(Date.now() - toMs(startedAt))}` : shortTime(t.updated_at);
-      return `
-        <div class="t-card st-${esc(t.state)} ${t.task_id === selectedTaskId ? "selected" : ""}" data-id="${esc(t.task_id)}">
-          <div style="display:flex;justify-content:space-between;font-weight:700;">
-            <span class="mono">${esc(t.assignee)}</span>
-            <span class="mono elapsed-lbl" style="${t.state === "working" ? "color:var(--cyan);" : "color:var(--muted);"}" data-created="${esc(startedAt)}" data-state="${esc(t.state)}">${esc(dur)}</span>
-          </div>
-          <div class="mono muted">${esc(t.task_id)} · ${esc(t.state)}</div>
-        </div>`;
-    };
-    $("laneQ").innerHTML = q.map(cardHtml).join("") || `<div class="muted" style="padding:10px;text-align:center;">Empty</div>`;
-    const wGroups = new Map();
-    w.forEach((t) => {
-      const k = t.assignee || "unassigned";
-      if (!wGroups.has(k)) wGroups.set(k, []);
-      wGroups.get(k).push(t);
-    });
-    const sortedW = [...wGroups.entries()].sort((a, b) => (b[1].length - a[1].length) || a[0].localeCompare(b[0]));
-    $("laneW").innerHTML = sortedW.length
-      ? sortedW.map(([agent, list]) => `
-          <div class="lane-group">
-            <div class="lane-group-head">
-              <span class="mono">${esc(agent)}</span>
-              <span class="mono muted">${list.length}</span>
-            </div>
-            ${list.map(cardHtml).join("")}
-          </div>`).join("")
-      : `<div class="muted" style="padding:10px;text-align:center;">Empty</div>`;
-    $("laneD").innerHTML = d.map(cardHtml).join("") || `<div class="muted" style="padding:10px;text-align:center;">Empty</div>`;
-
-    document.querySelectorAll(".t-card[data-id]").forEach((el) => {
-      el.onclick = () => {
-        selectedTaskId = el.getAttribute("data-id");
-        render();
-        loadTaskDetail(selectedTaskId);
-      };
-    });
-  }
-
-  async function loadTaskDetail(taskId) {
-    $("detailTitle").textContent = taskId;
-    try {
-      const res = await fetch("/a2a", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tasks/get", params: { task_id: taskId } })
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-      const r = data.result || {};
-      const t = r.task || r;
-      const job = t.job || {};
-      const msgs = r.messages || t.messages || [];
-      const replyMsg = [...msgs].reverse().find((m) => m.intent === "reply") || (msgs.length > 1 ? msgs[msgs.length - 1] : null);
-      const replyText = replyMsg ? (replyMsg.content || replyMsg.body || "") : "";
-
-      const handoffs = job.handoffs || [];
-      const fallback = job.fallback || [];
-      const handoffHtml = handoffs.length ? `
-        <div>
-          <div class="sec-lbl">Handoff Chain (인계 이력)</div>
-          <div style="display:flex;flex-direction:column;gap:3px;">
-            ${handoffs.map((h) => `<div class="mono" style="color:var(--gold);">↳ ${esc(h.from)} → ${esc(h.to)}${h.reason ? ` <span class="muted">(${esc(h.reason)})</span>` : ""}</div>`).join("")}
-          </div>
-        </div>` : "";
-      const fallbackHtml = fallback.length ? `<div class="mono muted">Fallback: ${esc(fallback.join(" → "))}</div>` : "";
-      const errHtml = job.last_error ? `
-        <div>
-          <div class="sec-lbl" style="color:var(--red);">Last Error</div>
-          <pre style="border-color:var(--red);color:#fecaca;">${esc(job.last_error)}</pre>
-        </div>` : "";
-
-      $("detailBox").innerHTML = `
-        <div>
-          <div class="sec-lbl">Mission (임무)</div>
-          <div style="font-weight:700;margin-bottom:5px;">${esc(t.title || "-")}</div>
-          ${job.prompt ? `<pre>${esc(job.prompt)}</pre>` : ""}
-        </div>
-        ${handoffHtml}
-        ${errHtml}
-        ${replyText ? `
-        <div>
-          <div class="sec-lbl">Battle Report (완료 보고)</div>
-          <pre>${esc(replyText)}</pre>
-        </div>` : ""}
-        <div class="mono muted">Assignee: <span style="color:var(--cyan);">${esc(t.assignee || "-")}</span> · Session: ${esc(job.session_name || t.session_name || "-")} · Phase: ${esc(job.phase || "-")} · Attempts: ${esc(job.attempts ?? "-")}/${esc(job.max_attempts ?? "-")}</div>
-        ${fallbackHtml}
-        ${(t.state === "working" || t.state === "submitted") ? `<button class="abort-btn" id="cancelOneBtn" style="align-self:flex-start;">CANCEL THIS MISSION</button>` : ""}
-      `;
-      const cancelBtn = $("cancelOneBtn");
-      if (cancelBtn) {
-        cancelBtn.onclick = async () => {
-          await fetch("/a2a", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...authHeaders() },
-            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tasks/cancel", params: { task_id: taskId } })
-          });
-          pushLog(`✖ Cancelled ${taskId}`);
-          refresh();
-        };
-      }
-    } catch (e) {
-      $("detailBox").innerHTML = `<div class="muted">Failed to load: ${esc(e.message)}</div>`;
-    }
-  }
-
-  $("abortBtn").onclick = async () => {
-    const active = (snapshot?.tasks || []).filter((t) => t.state === "working" || t.state === "submitted");
-    if (!active.length) return alert("진행 중인 태스크가 없습니다.");
-    if (!confirm(`진행 중인 태스크 ${active.length}건을 모두 중단할까요?`)) return;
-    await Promise.all(active.map((t) => fetch("/a2a", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tasks/cancel", params: { task_id: t.task_id } })
-    })));
-    pushLog(`🛑 ABORT ALL (${active.length} tasks)`);
-    refresh();
-  };
-
-  $("refreshBtn").onclick = refresh;
-  function resetTimer() {
-    if (timer) clearInterval(timer);
-    timer = $("autoToggle").checked ? setInterval(refresh, 3000) : null;
-  }
-  $("autoToggle").onchange = resetTimer;
-
-  refresh();
-  resetTimer();
-  setInterval(() => {
-    document.querySelectorAll(".elapsed-lbl[data-state='working']").forEach((el) => {
-      const s = toMs(el.getAttribute("data-created"));
-      if (s) el.textContent = "⏱ " + fmtDur(Date.now() - s);
-    });
-  }, 1000);
-})();
-</script>
+<script>/* V4_SCRIPT */</script>
 </body>
 </html>
