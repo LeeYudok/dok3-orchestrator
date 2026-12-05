@@ -99,10 +99,20 @@ type Snapshot struct {
 	PendingWorkRequests []WorkRequest    `json:"pending_work_requests"`
 	Rollcalls           []Rollcall       `json:"rollcalls"`
 	Scheduler           *Scheduler       `json:"scheduler,omitempty"`
+	WorkBoard           *WorkBoard       `json:"work_board,omitempty"`
 }
 
 // Capture reads the shared board without changing it and builds a monitoring snapshot.
 func Capture(b *board.Board, now time.Time, staleAfter time.Duration) (Snapshot, error) {
+	return capture(b, now, staleAfter, false)
+}
+
+// CaptureWorkBoard includes the v1 operations board in the snapshot.
+func CaptureWorkBoard(b *board.Board, now time.Time, staleAfter time.Duration) (Snapshot, error) {
+	return capture(b, now, staleAfter, true)
+}
+
+func capture(b *board.Board, now time.Time, staleAfter time.Duration, includeWorkBoard bool) (Snapshot, error) {
 	cards := agents.Cards()
 	raw, pool, err := b.SnapshotWithPool(agents.Families(cards))
 	if err != nil {
@@ -112,13 +122,17 @@ func Capture(b *board.Board, now time.Time, staleAfter time.Duration) (Snapshot,
 	if err != nil {
 		return Snapshot{}, err
 	}
-	out := Build(raw, cards, now, staleAfter)
+	out := build(raw, cards, now, staleAfter, includeWorkBoard)
 	out.Pool = pool
 	return out, nil
 }
 
 // Build converts board and registry data into the public monitoring DTO.
 func Build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter time.Duration) Snapshot {
+	return build(raw, cards, now, staleAfter, false)
+}
+
+func build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter time.Duration, includeWorkBoard bool) Snapshot {
 	if staleAfter <= 0 {
 		staleAfter = DefaultStaleAfter
 	}
@@ -140,26 +154,11 @@ func Build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter ti
 		}
 		return tasks[i].TaskID < tasks[j].TaskID
 	})
-	for _, task := range tasks {
-		if len(out.Tasks) >= taskLimit {
-			break
-		}
-		baseCommit := ""
-		if task.Worktree != nil {
-			baseCommit = task.Worktree.BaseCommit
-		}
-		item := Task{
-			BaseCommit: baseCommit,
-			GroupID:    task.GroupID,
-			TaskID:     task.TaskID,
-			State:      task.State,
-			Creator:    task.Creator,
-			Assignee:   task.Assignee,
-			CreatedAt:  formatSeconds(task.CreatedAt),
-			UpdatedAt:  formatSeconds(task.UpdatedAt),
-		}
-		applyQueueMetadata(&item, task.Queue)
-		out.Tasks = append(out.Tasks, item)
+	for _, task := range tasks[:min(len(tasks), taskLimit)] {
+		out.Tasks = append(out.Tasks, buildTask(task))
+	}
+	if includeWorkBoard {
+		out.WorkBoard = buildWorkBoard(tasks)
 	}
 
 	sessions := append([]board.NamedSession(nil), raw.Sessions...)
@@ -232,6 +231,19 @@ func Build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter ti
 	})
 	out.IdleSessionCount = countIdleSessions(out.Agents, sessions, tasks, now, staleAfter)
 	return out
+}
+
+func buildTask(task board.Task) Task {
+	item := Task{
+		GroupID: task.GroupID, TaskID: task.TaskID, State: task.State,
+		Creator: task.Creator, Assignee: task.Assignee,
+		CreatedAt: formatSeconds(task.CreatedAt), UpdatedAt: formatSeconds(task.UpdatedAt),
+	}
+	if task.Worktree != nil {
+		item.BaseCommit = task.Worktree.BaseCommit
+	}
+	applyQueueMetadata(&item, task.Queue)
+	return item
 }
 
 func formatSeconds(value float64) string {

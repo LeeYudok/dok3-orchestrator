@@ -21,6 +21,7 @@ import (
 const monitorCacheTTL = time.Second
 
 type monitorCache struct {
+	workBoard bool
 	mu        sync.Mutex
 	fetchedAt time.Time
 	snapshot  monitor.Snapshot
@@ -33,7 +34,11 @@ func (c *monitorCache) capture(d *dispatch.Dispatcher, now time.Time) (monitor.S
 	if !c.fetchedAt.IsZero() && now.Sub(c.fetchedAt) < monitorCacheTTL {
 		return c.snapshot, c.err
 	}
-	c.snapshot, c.err = monitor.Capture(d.Board, now, monitor.DefaultStaleAfter)
+	capture := monitor.Capture
+	if c.workBoard {
+		capture = monitor.CaptureWorkBoard
+	}
+	c.snapshot, c.err = capture(d.Board, now, monitor.DefaultStaleAfter)
 	c.fetchedAt = now
 	return c.snapshot, c.err
 }
@@ -86,6 +91,7 @@ var methodTools = map[string]string{
 func NewMux(d *dispatch.Dispatcher) *http.ServeMux {
 	mux := http.NewServeMux()
 	monitorSnapshots := &monitorCache{}
+	workBoardSnapshots := &monitorCache{workBoard: true}
 	handleCards := func(w http.ResponseWriter, r *http.Request) {
 		params := map[string]any{}
 		if cwd := r.URL.Query().Get("cwd"); cwd != "" {
@@ -121,7 +127,7 @@ func NewMux(d *dispatch.Dispatcher) *http.ServeMux {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "operator authentication required"})
 			return
 		}
-		snapshot, err := monitorSnapshots.capture(d, time.Now())
+		snapshot, err := readMonitorSnapshot(d, r, monitorSnapshots, workBoardSnapshots)
 		if err != nil {
 			log.Printf("monitor snapshot unavailable: %v", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "snapshot unavailable"})

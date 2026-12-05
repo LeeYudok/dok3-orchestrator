@@ -12,17 +12,11 @@
     rejected: "status-failed", stale: "status-warning", limited: "status-warning",
     "input-required": "status-warning", offline: "status-failed",
   };
-  const laneSpecs = [
-    ["progress", "진행 중", "진행 중인 작업 없음"],
-    ["attention", "확인 필요", "확인이 필요한 작업 없음"],
-    ["queue", "대기", "대기 중인 작업 없음"],
-    ["done", "완료·취소", "완료·취소된 작업 없음"],
-  ];
   let snapshot;
   let selectedId = "";
   let selectedView = "taskLanes";
+  let selectedSection;
   let displayedDetail = "";
-  let lanesMarkup = "";
   let snapshotRequest;
   let detailRequest;
   let canceling = false;
@@ -40,7 +34,9 @@
   const canCancel = (task) => task.state === "working" || task.state === "submitted";
   const format = { esc, label, time, tone, canCancel };
   const v1 = window.monitorV1;
-  const currentTasks = () => snapshot?.tasks || [];
+  const workBoard = window.monitorWorkBoard;
+  const visibleTasks = () => workBoard.tasks(snapshot?.work_board);
+  const currentTasks = () => [...visibleTasks(), ...(snapshot?.tasks || [])];
   function authHeaders() {
     const token = localStorage.getItem(TOKEN_KEY);
     return token ? { Authorization: "Bearer " + token } : {};
@@ -95,7 +91,7 @@
     snapshot = undefined;
     clearDetails();
     v1?.render(null);
-    $("taskLanes").innerHTML = lanesMarkup = "";
+    workBoard.render(null);
     for (const id of ["squadCount", "generatedAt", "cmdLease"]) $(id).textContent = "";
     for (const id of ["cmdLeader", "hudPool"]) $(id).textContent = "—";
     $("squadGrid").innerHTML = '<p class="empty">에이전트 상태를 확인할 수 없습니다.</p>';
@@ -108,7 +104,8 @@
     snapshotRequest?.abort();
     const request = snapshotRequest = new AbortController();
     try {
-      const response = await fetch("/monitor/snapshot", { headers: authHeaders(), signal: request.signal });
+      const response = await fetch(workBoard.requestURL(), { headers: authHeaders(), signal: request.signal });
+      if (request.signal.aborted) return;
       if (response.status === 401 || response.status === 403) {
         clearSnapshot();
         showToken(true);
@@ -133,21 +130,15 @@
     }
   }
 
-  function laneFor(task) {
-    if (task.state === "working") return "progress";
-    if (task.state === "submitted") return "queue";
-    if (task.state === "completed" || task.state === "canceled") return "done";
-    return "attention";
-  }
-
   function taskButton(task) {
     const elapsed = Math.floor((Date.parse(snapshot.generated_at) - Date.parse(task.created_at)) / 60_000);
     const stamp = task.state === "working" && elapsed >= 0 ? `${elapsed}분 경과` : time(task.updated_at);
+    const waiting = workBoard.queueHint(task);
     return `<button class="task" type="button" data-task-view="taskLanes" data-id="${esc(task.task_id)}" aria-pressed="false">
       <span class="task-top"><strong>${esc(task.assignee || "미배정")}</strong>
-        <span class="task-time mono" title="마지막 갱신 ${esc(time(task.updated_at))}">${esc(stamp)}</span></span>
+        <span class="task-time mono" title="마지막 갱신 ${esc(time(task.updated_at))}">${esc(waiting ? workBoard.waitingTime(task, snapshot) || stamp : stamp)}</span></span>
       <span class="task-meta mono">${esc([task.issue_ref, task.task_id].filter(Boolean).join(" · "))}</span>
-      <span class="task-state ${tone(task.state)}">${esc(label(task.state))}</span>
+      <span class="task-state ${tone(task.state)}">${esc(waiting || label(task.state))}</span>
     </button>`;
   }
 
@@ -155,22 +146,8 @@
     return [...$(view).querySelectorAll("[data-task-view]")].find((button) => button.dataset.id === id);
   }
 
-  function renderBoard(tasks) {
-    const lanes = { progress: [], attention: [], queue: [], done: [] };
-    for (const task of tasks) lanes[laneFor(task)].push(task);
-    const markup = laneSpecs.map(([key, title, empty]) => `<section class="lane lane-${key}" aria-labelledby="lane-${key}">
-      <div class="lane-head"><h3 id="lane-${key}">${title}</h3><span class="mono">${lanes[key].length}</span></div>
-      <div class="lane-list">${lanes[key].map(taskButton).join("") || `<p class="empty">${empty}</p>`}</div>
-    </section>`).join("");
-    if (markup !== lanesMarkup) {
-      const root = $("taskLanes");
-      const focusId = root.contains(document.activeElement) ? document.activeElement.dataset.id : "";
-      root.innerHTML = lanesMarkup = markup;
-      if (focusId) (findTaskButton(focusId) || $("refreshBtn")).focus({ preventScroll: true });
-    }
-    for (const button of $("taskLanes").querySelectorAll(".task")) {
-      button.setAttribute("aria-pressed", String(button.dataset.id === selectedId));
-    }
+  function renderBoard() {
+    workBoard.render(snapshot.work_board, selectedId, taskButton);
     v1?.render(snapshot, selectedId, format);
   }
 
@@ -195,9 +172,9 @@
     }).join("") || '<p class="empty">등록된 에이전트 없음</p>';
     const selected = tasks.find((task) => task.task_id === selectedId);
     if (selectedId && !selected) clearDetails();
-    renderBoard(tasks);
+    renderBoard();
     if (selected && displayedDetail && displayedDetail !== detailKey(selected) && !detailRequest) loadTaskDetail(selected);
-    $("abortBtn").disabled = canceling || !tasks.some(canCancel);
+    $("abortBtn").disabled = canceling || !visibleTasks().some(canCancel);
   }
 
   async function rpc(method, params, signal) {
@@ -257,18 +234,31 @@
     const task = currentTasks().find((item) => item.task_id === id);
     if (!task) return;
     selectedView = button.dataset.taskView;
+    selectedSection = button.closest("[data-work-section]")?.dataset.workSection;
     if (selectedId !== id) {
       selectedId = id;
       displayedDetail = "";
       $("detailBox").innerHTML = '<p class="empty" role="status">작업 상세를 불러오는 중입니다.</p>';
     }
-    renderBoard(currentTasks());
+    renderBoard();
     $("backToTask").hidden = false;
     $("detailHeading").focus();
     loadTaskDetail(task);
   });
-  $("backToTask").onclick = () => (findTaskButton(selectedId, selectedView) || findTaskButton(selectedId))?.focus();
-  $("abortBtn").onclick = () => cancelTasks(currentTasks().filter(canCancel));
+  $("backToTask").onclick = () => {
+    const fallback = selectedSection ? $("work-" + selectedSection) : $("v1StateFilter");
+    const target = findTaskButton(selectedId, selectedView) || findTaskButton(selectedId) || fallback || $("boardHeading");
+    const disclosure = target.closest("details");
+    if (disclosure) disclosure.open = true;
+    target.focus();
+  };
+  $("abortBtn").onclick = () => cancelTasks(visibleTasks().filter(canCancel));
+  workBoard.bind(() => {
+    showError();
+    setConnection("loading", "목록 갱신 중");
+    $("abortBtn").disabled = true;
+    refresh({ replace: true });
+  });
   $("refreshBtn").onclick = () => { showError(); refresh({ replace: true }); };
   $("tokenToggleBtn").onclick = () => {
     showToken($("tokenBar").hidden);

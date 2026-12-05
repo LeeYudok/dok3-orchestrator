@@ -131,7 +131,7 @@ claude mcp add dok3orchestrator \
 
 `serve-a2a` serves built-in HTML dashboards at `/`, `/ui`, `/v1/ui`, `/v2/ui`, `/v3/ui`, and `/v4/ui` without requiring a token for the static HTML. `/monitor/snapshot` and `/a2a` remain protected by `RequireToken`.
 
-The default dashboard (`/`, `/ui`, and `/v1/ui`) combines the v4 work board with a coordinator topology, an execution timeline, and the selected task’s full message history. The status filter applies to the topology and timeline. On v1 and v4, bulk cancel applies to the queued and running tasks shown on the board. The server checks each task’s current state before canceling it.
+The default dashboard (`/`, `/ui`, and `/v1/ui`) shows full counts for running, input required, failed, and queued tasks. Select a count to jump to its paginated list. The queue lists the oldest tasks first and filters by assignment readiness, approval, dependency, or other constraints. Completed and canceled tasks, the coordinator topology, and the timeline start collapsed. On v1 and v4, bulk cancel applies to the queued and running tasks shown on the board. The server checks each task’s current state before canceling it. The v1 board is available through the authenticated `/monitor/snapshot?view=v1` response.
 
 ### Task-Specific Git Worktrees, Groups & Checkpoints
 

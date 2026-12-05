@@ -34,12 +34,12 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 			t.Fatalf("GET %s body missing dok3orchestrator", path)
 		}
 		body := rec.Body.String()
-		for _, asset := range []string{".lane-progress", "function renderSnapshot()", "function monitorDetailMarkup("} {
+		for _, asset := range []string{"function renderSnapshot()", "function monitorDetailMarkup("} {
 			if !strings.Contains(body, asset) {
 				t.Fatalf("GET %s missing embedded asset %q", path, asset)
 			}
 		}
-		for _, v1Only := range []string{`id="v1Insights"`, "window.monitorV1 ="} {
+		for _, v1Only := range []string{`id="v1Insights"`, `id="workSummary"`, "window.monitorV1 =", "window.monitorWorkBoard ="} {
 			if strings.Contains(body, v1Only) != (path != "/v4/ui") {
 				t.Fatalf("GET %s unexpected v1 feature %q", path, v1Only)
 			}
