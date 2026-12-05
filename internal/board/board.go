@@ -171,11 +171,26 @@ func upsertTaskInState(st *boardState, creator, assignee, title, state, taskID, 
 
 // UpsertTask 는 태스크를 생성하거나 상태를 갱신한다
 func (b *Board) UpsertTask(creator, assignee, title, state, taskID, sessionRef string) (Task, error) {
+	return b.updateTask(creator, assignee, title, state, taskID, sessionRef, false)
+}
+
+// CancelActiveTask cancels a submitted or working task without changing a finished task.
+func (b *Board) CancelActiveTask(taskID string) (Task, error) {
+	return b.updateTask("", "", "", "canceled", taskID, "", true)
+}
+
+func (b *Board) updateTask(creator, assignee, title, state, taskID, sessionRef string, activeOnly bool) (Task, error) {
 	var out Task
 	err := b.withLock(func() error {
 		st, err := b.load()
 		if err != nil {
 			return err
+		}
+		if activeOnly {
+			i := findTask(st.Tasks, taskID)
+			if i < 0 || (st.Tasks[i].State != "submitted" && st.Tasks[i].State != "working") {
+				return fmt.Errorf("대기 또는 진행 중인 작업만 취소할 수 있습니다")
+			}
 		}
 		t, err := upsertTaskInState(&st, creator, assignee, title, state, taskID, sessionRef, nowSeconds())
 		if err != nil {

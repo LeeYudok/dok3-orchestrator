@@ -281,6 +281,17 @@ func (d *Dispatcher) resolveAgentSession(agent string, args map[string]any, idKe
 func (d *Dispatcher) callTaskStatus(args map[string]any) (any, error) {
 	taskID := strArg(args, "task_id", "")
 	state := strArg(args, "state", "")
+	if boolArg(args, "active_only", false) {
+		if taskID == "" || state != "canceled" {
+			return nil, fmt.Errorf("active_only는 작업 ID가 지정된 취소 요청에만 쓸 수 있습니다")
+		}
+		task, err := d.Board.CancelActiveTask(taskID)
+		if err == nil {
+			d.cancelActiveJob(taskID)
+			d.triggerSchedule()
+		}
+		return task, err
+	}
 	if taskID == "" {
 		return d.listFilteredTasks(args, state)
 	}

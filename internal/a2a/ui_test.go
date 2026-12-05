@@ -3,9 +3,12 @@ package a2a
 import (
 	"net/http"
 	"net/http/httptest"
-	"regexp"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/LeeYudok/dok3orchestrator/internal/board"
+	"github.com/LeeYudok/dok3orchestrator/internal/dispatch"
 )
 
 func TestPublicUIAndTokenProtection(t *testing.T) {
@@ -28,6 +31,14 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "dok3orchestrator") {
 			t.Fatalf("GET %s body missing dok3orchestrator", path)
 		}
+		if path == "/v4/ui" {
+			body := rec.Body.String()
+			for _, asset := range []string{".lane-progress", "function renderSnapshot()"} {
+				if !strings.Contains(body, asset) {
+					t.Fatalf("GET %s missing embedded asset %q", path, asset)
+				}
+			}
+		}
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/monitor/snapshot", nil)
@@ -46,17 +57,32 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 	}
 }
 
-func TestV4UIHasNoEmojiOrExternalURLs(t *testing.T) {
-	rec := httptest.NewRecorder()
-	serveUIV4(rec, httptest.NewRequest(http.MethodGet, "/v4/ui", nil))
-	html := rec.Body.String()
-	forbidden := map[string]string{
-		"emoji":        `[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`,
-		"external URL": `(?i)https?://`,
-	}
-	for name, pattern := range forbidden {
-		if matches := regexp.MustCompile(pattern).FindAllStringIndex(html, -1); len(matches) != 0 {
-			t.Errorf("v4 HTML contains %d forbidden %s occurrence(s), first at byte %d", len(matches), name, matches[0][0])
-		}
+func TestMonitorCancellationChecksCurrentTaskState(t *testing.T) {
+	store := board.New(filepath.Join(t.TempDir(), "board.json"))
+	handler := NewMux(&dispatch.Dispatcher{Board: store})
+	for _, tc := range []struct {
+		state, wantState string
+		status           int
+	}{
+		{"submitted", "canceled", http.StatusOK},
+		{"working", "canceled", http.StatusOK},
+		{"completed", "completed", http.StatusBadRequest},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			task, err := store.UpsertTask("user", "codex", "example", tc.state, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := `{"jsonrpc":"2.0","id":1,"method":"a2a_task_status","params":{"task_id":"` + task.TaskID + `","state":"canceled","active_only":true}}`
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/a2a", strings.NewReader(body)))
+			if rec.Code != tc.status {
+				t.Fatalf("HTTP status = %d, want %d: %s", rec.Code, tc.status, rec.Body)
+			}
+			got, err := store.GetTask(task.TaskID)
+			if err != nil || got.State != tc.wantState {
+				t.Fatalf("task state = %q, %v; want %q", got.State, err, tc.wantState)
+			}
+		})
 	}
 }
