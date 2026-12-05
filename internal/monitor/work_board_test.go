@@ -1,7 +1,10 @@
 package monitor
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -21,7 +24,7 @@ func TestWorkBoardCountsPastSnapshotCapAndPagesOldestFirst(t *testing.T) {
 			State: "completed", TaskID: fmt.Sprintf("finished-%03d", i), UpdatedAt: 500 + float64(i),
 		})
 	}
-	snapshot := build(board.Snapshot{Tasks: tasks}, nil, time.Now(), 0, true)
+	snapshot := build(board.Snapshot{Tasks: tasks}, nil, time.Now(), 0, func(board.Task) bool { return false })
 	if len(snapshot.Tasks) != 50 || snapshot.Tasks[0].State != "completed" {
 		t.Fatalf("recent snapshot = %d tasks", len(snapshot.Tasks))
 	}
@@ -54,7 +57,7 @@ func TestWorkBoardQueueReadinessUsesCurrentPrerequisites(t *testing.T) {
 		{TaskID: "capacity", State: "submitted", Queue: &board.TaskQueue{Approved: true, BlockedReason: board.ReasonPoolFull}},
 		{TaskID: "manual", State: "submitted"},
 	}
-	full := buildWorkBoard(tasks, time.Now(), DefaultStaleAfter)
+	full := buildWorkBoard(tasks, nil)
 	for _, key := range []string{"ready", "approval", "dependency", "blocked", "manual"} {
 		if full.QueueCounts[key] != 1 {
 			t.Errorf("queue counts = %+v", full.QueueCounts)
@@ -72,24 +75,43 @@ func TestWorkBoardQueueReadinessUsesCurrentPrerequisites(t *testing.T) {
 	}
 }
 
-func TestWorkBoardCountsStaleAcrossPages(t *testing.T) {
-	now := time.Unix(1000, 0)
+func TestWorkBoardCountsStaleUsingTheSamePoolSnapshot(t *testing.T) {
+	now := time.Now()
+	seconds := float64(now.Unix())
 	tasks := []board.Task{
-		{TaskID: "boundary", State: "working", UpdatedAt: 700},
-		{TaskID: "missing", State: "working"},
-		{TaskID: "old", State: "working", UpdatedAt: 699},
-		{TaskID: "done", State: "completed", UpdatedAt: 1},
+		{TaskID: "fresh", State: "working", UpdatedAt: seconds - 30},
+		{TaskID: "suspended", State: "working", UpdatedAt: seconds - 999, Job: &board.TaskJob{
+			Phase: board.JobSuspended, NotBefore: seconds + 60,
+		}},
+		{TaskID: "done", State: "completed", UpdatedAt: seconds - 999},
 	}
 	for i := range 7 {
-		tasks = append(tasks, board.Task{TaskID: fmt.Sprintf("old-%d", i), State: "working", UpdatedAt: 699})
+		tasks = append(tasks, board.Task{TaskID: fmt.Sprintf("old-%d", i), State: "working", UpdatedAt: seconds - 180})
 	}
-	board := buildWorkBoard(tasks, now, 300*time.Second)
-	first := board.Page(nil, "", "")
-	second := board.Page(map[string]int{"progress": 2}, "", "")
-	if first.Stale != 8 || second.Stale != 8 ||
-		first.Sections["progress"].Tasks[0].Stale || first.Sections["progress"].Tasks[1].Stale ||
-		!first.Sections["progress"].Tasks[2].Stale || !second.Sections["progress"].Tasks[0].Stale {
-		t.Fatalf("unexpected stale counts or flags: %+v / %+v", first, second)
+	storeDir := t.TempDir()
+	poolPath := filepath.Join(storeDir, "pool.json")
+	t.Setenv("A2A_POOL_FILE", poolPath)
+	if err := os.WriteFile(poolPath, []byte(`{"stale_after_seconds":120}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(map[string][]board.Task{"tasks": tasks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	boardPath := filepath.Join(storeDir, "board.json")
+	if err := os.WriteFile(boardPath, encoded, 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := CaptureWorkBoard(board.New(boardPath), now, DefaultStaleAfter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := snapshot.WorkBoard.Page(nil, "", "")
+	second := snapshot.WorkBoard.Page(map[string]int{"progress": 2}, "", "")
+	if snapshot.Pool.Stale != 7 || first.Stale != 7 || second.Stale != 7 ||
+		first.Sections["progress"].Tasks[0].Stale || !second.Sections["progress"].Tasks[0].Stale ||
+		second.Sections["progress"].Tasks[2].Stale {
+		t.Fatalf("unexpected pool or board stale flags: %+v / %+v / %+v", snapshot.Pool, first, second)
 	}
 }
 
@@ -98,7 +120,7 @@ func TestWorkBoardFiltersHistoryWithoutChangingTotals(t *testing.T) {
 		{TaskID: "done", State: "completed"}, {TaskID: "canceled", State: "canceled"},
 		{TaskID: "failed", State: "failed"},
 	}
-	full := buildWorkBoard(tasks, time.Now(), DefaultStaleAfter)
+	full := buildWorkBoard(tasks, nil)
 	page := full.Page(nil, "", "canceled")
 	section := page.Sections["done"]
 	if page.HistoryTotal != 2 || section.Total != 1 || section.Tasks[0].TaskID != "canceled" ||

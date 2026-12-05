@@ -2,7 +2,6 @@ package monitor
 
 import (
 	"sort"
-	"time"
 
 	"github.com/LeeYudok/dok3orchestrator/internal/board"
 )
@@ -32,7 +31,7 @@ type WorkTask struct {
 	Stale       bool   `json:"stale,omitempty"`
 }
 
-func buildWorkBoard(tasks []board.Task, now time.Time, staleAfter time.Duration) *WorkBoard {
+func buildWorkBoard(tasks []board.Task, isStale func(board.Task) bool) *WorkBoard {
 	out := &WorkBoard{
 		Sections:    make(map[string]WorkSection, 5),
 		QueueCounts: make(map[string]int, 5),
@@ -42,7 +41,7 @@ func buildWorkBoard(tasks []board.Task, now time.Time, staleAfter time.Duration)
 	for _, task := range tasks {
 		item := WorkTask{Task: buildTask(task)}
 		section := workSection(task.State)
-		if section == "progress" && task.UpdatedAt > 0 && now.Sub(secondsTime(task.UpdatedAt)) > staleAfter {
+		if isStale != nil && isStale(task) {
 			item.Stale = true
 			out.Stale++
 		}

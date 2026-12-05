@@ -122,6 +122,7 @@ button:disabled { opacity: .54; cursor: default; }
   font: 12px/1.55 var(--mono);
 }
 .detail-content button { justify-self: start; }
+.detail-rest { display: grid; gap: 12px; }
 .details { scroll-margin-top: 12px; }
 
 .agent {

@@ -3,6 +3,8 @@ window.monitorMarkdown = (() => {
   const validateLink = markdown.validateLink;
   const dialog = document.getElementById("markdownDialog");
   const content = document.getElementById("markdownDocument");
+  const prompts = new WeakMap();
+  let opener;
 
   markdown.validateLink = (url) => {
     if (!validateLink(url)) return false;
@@ -31,9 +33,17 @@ window.monitorMarkdown = (() => {
     </section>`;
   }
 
+  function renderInto(target, source, escape) {
+    if (prompts.get(target) === source) return;
+    prompts.set(target, source);
+    target.hidden = !source;
+    target.innerHTML = source ? taskPrompt(source, escape) : "";
+  }
+
   document.addEventListener("click", (event) => {
     const button = event.target.closest("[data-open-markdown]");
     if (!button || dialog.open) return;
+    opener = button;
     const preview = button.closest(".prompt").querySelector(".markdown-preview");
     content.replaceChildren(...[...preview.childNodes].map((node) => node.cloneNode(true)));
     content.scrollTop = 0;
@@ -41,10 +51,17 @@ window.monitorMarkdown = (() => {
   });
 
   function clear() {
+    opener = undefined;
     if (dialog.open) dialog.close();
     content.replaceChildren();
   }
-  dialog.addEventListener("close", () => content.replaceChildren());
+  dialog.addEventListener("close", () => {
+    if (opener && !opener.isConnected) {
+      (document.querySelector("[data-open-markdown]") || document.getElementById("detailHeading")).focus();
+    }
+    opener = undefined;
+    content.replaceChildren();
+  });
 
-  return { taskPrompt, clear };
+  return { renderInto, clear };
 })();

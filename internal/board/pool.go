@@ -19,11 +19,18 @@ type PoolFamilyStatus struct {
 }
 
 type PoolStatus struct {
-	MaxTotal  *int                        `json:"max_total"`
-	Running   int                         `json:"running"`
-	Stale     int                         `json:"stale"`
-	FreeSlots *int                        `json:"free_slots"`
-	Families  map[string]PoolFamilyStatus `json:"families"`
+	MaxTotal    *int                        `json:"max_total"`
+	Running     int                         `json:"running"`
+	Stale       int                         `json:"stale"`
+	FreeSlots   *int                        `json:"free_slots"`
+	Families    map[string]PoolFamilyStatus `json:"families"`
+	staleCutoff float64
+	evaluatedAt float64
+}
+
+// IsTaskStale applies the same working-task and age checks as this pool snapshot.
+func (s PoolStatus) IsTaskStale(task Task) bool {
+	return inPool(task, s.evaluatedAt) && task.UpdatedAt <= s.staleCutoff
 }
 
 // familyFor resolves the current family of an assignee, including legacy tasks.
@@ -39,15 +46,20 @@ type poolCounts struct {
 	stale   int
 }
 
+func inPool(task Task, now float64) bool {
+	return task.State == "working" &&
+		(task.Job == nil || task.Job.Phase != JobSuspended || task.Job.NotBefore <= now)
+}
+
 func countPoolTasks(tasks []Task, families map[string]string, cutoff float64) (map[string]poolCounts, poolCounts) {
+	return countPoolTasksAt(tasks, families, cutoff, nowSeconds())
+}
+
+func countPoolTasksAt(tasks []Task, families map[string]string, cutoff, now float64) (map[string]poolCounts, poolCounts) {
 	counts := make(map[string]poolCounts)
 	var total poolCounts
-	now := nowSeconds()
 	for _, task := range tasks {
-		if task.State != "working" {
-			continue
-		}
-		if task.Job != nil && task.Job.Phase == JobSuspended && task.Job.NotBefore > now {
+		if !inPool(task, now) {
 			continue
 		}
 		family := familyFor(families, task.Assignee)
@@ -73,8 +85,10 @@ func slots(limit *int, running int) *int {
 }
 
 func (cfg poolConfig) status(tasks []Task, families map[string]string) PoolStatus {
-	counts, total := countPoolTasks(tasks, families, cfg.staleCutoff())
+	cutoff, now := cfg.staleCutoff(), nowSeconds()
+	counts, total := countPoolTasksAt(tasks, families, cutoff, now)
 	status := PoolStatus{
+		staleCutoff: cutoff, evaluatedAt: now,
 		MaxTotal: cfg.MaxTotal, Running: total.running, Stale: total.stale, FreeSlots: slots(cfg.MaxTotal, total.running),
 		Families: make(map[string]PoolFamilyStatus),
 	}

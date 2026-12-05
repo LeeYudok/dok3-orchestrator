@@ -33,7 +33,7 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 			t.Fatalf("GET %s body missing dok3orchestrator", path)
 		}
 		body := rec.Body.String()
-		for _, asset := range []string{"function renderSnapshot()", "function monitorDetailMarkup("} {
+		for _, asset := range []string{"function renderSnapshot()", "function renderMonitorDetail("} {
 			if !strings.Contains(body, asset) {
 				t.Fatalf("GET %s missing embedded asset %q", path, asset)
 			}

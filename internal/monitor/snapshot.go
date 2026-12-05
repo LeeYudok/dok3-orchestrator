@@ -122,17 +122,21 @@ func capture(b *board.Board, now time.Time, staleAfter time.Duration, includeWor
 	if err != nil {
 		return Snapshot{}, err
 	}
-	out := build(raw, cards, now, staleAfter, includeWorkBoard)
+	var stale func(board.Task) bool
+	if includeWorkBoard {
+		stale = pool.IsTaskStale
+	}
+	out := build(raw, cards, now, staleAfter, stale)
 	out.Pool = pool
 	return out, nil
 }
 
 // Build converts board and registry data into the public monitoring DTO.
 func Build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter time.Duration) Snapshot {
-	return build(raw, cards, now, staleAfter, false)
+	return build(raw, cards, now, staleAfter, nil)
 }
 
-func build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter time.Duration, includeWorkBoard bool) Snapshot {
+func build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter time.Duration, isStale func(board.Task) bool) Snapshot {
 	if staleAfter <= 0 {
 		staleAfter = DefaultStaleAfter
 	}
@@ -157,8 +161,8 @@ func build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter ti
 	for _, task := range tasks[:min(len(tasks), taskLimit)] {
 		out.Tasks = append(out.Tasks, buildTask(task))
 	}
-	if includeWorkBoard {
-		out.WorkBoard = buildWorkBoard(tasks, now, staleAfter)
+	if isStale != nil {
+		out.WorkBoard = buildWorkBoard(tasks, isStale)
 	}
 
 	sessions := append([]board.NamedSession(nil), raw.Sessions...)

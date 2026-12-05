@@ -196,9 +196,7 @@
     try {
       const result = await rpc("tasks/get", { task_id: task.task_id }, request.signal);
       if (request.signal.aborted) return;
-      const historyOpen = $("detailBox").querySelector(".v1-messages")?.open;
-      $("detailBox").innerHTML = monitorDetailMarkup(result, task.task_id, format, v1);
-      if (historyOpen) $("detailBox").querySelector(".v1-messages").open = true;
+      renderMonitorDetail($("detailBox"), result, task.task_id, format, v1);
       displayedDetail = key;
       $("cancelOneBtn")?.addEventListener("click", () => askCancel([task]));
     } catch (error) {
