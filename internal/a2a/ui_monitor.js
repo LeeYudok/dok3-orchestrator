@@ -2,21 +2,8 @@
   const $ = (id) => document.getElementById(id);
   const TOKEN_KEY = "dok3_a2a_token";
   const PAGE_SIZE = 20;
-  const labels = {
-    working: "진행 중", submitted: "대기", completed: "완료", failed: "실패",
-    canceled: "취소", "input-required": "확인 필요", rejected: "거절",
-    idle: "대기 중", waiting: "대기 중", stale: "멈춤", offline: "오프라인",
-    limited: "사용 제한", unknown: "가용성 미확인", error: "오류",
-  };
-  const tones = {
-    working: "status-progress", failed: "status-failed", error: "status-failed",
-    rejected: "status-failed", stale: "status-warning", limited: "status-warning",
-    "input-required": "status-warning", offline: "status-failed",
-    completed: "status-done", canceled: "status-done",
-  };
-  const stateIcons = { stale: "warning", failed: "cross", rejected: "cross", completed: "check", canceled: "cross" };
-  const ENDED = ["completed", "failed", "canceled", "rejected"];
-  const endedFilters = { all: ENDED, completed: ["completed"], failed: ["failed"], canceled: ["canceled"] };
+  const F = window.monitorFormat;
+  const { ENDED, endedFilters, label, tone, esc, canCancel, time, elapsedLabel } = F;
   let snapshot;
   let selectedId = "";
   let selectedView = "taskLanes";
@@ -29,46 +16,14 @@
   let canceling = false;
   const logs = [];
 
-  const label = (value) => labels[value] || value || "미확인";
-  const tone = (value) => tones[value] || "muted";
-  const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
-  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[char]);
-  const canCancel = (task) => task.state === "working" || task.state === "submitted";
-  const pad = (value) => String(value).padStart(2, "0");
-
-  // 시각은 브라우저 로컬 기준 YYYY-MM-DD HH:MM:SS 로 통일한다.
-  function time(value) {
-    const date = new Date(typeof value === "number" && value < 1e12 ? value * 1000 : value);
-    if (!value || Number.isNaN(date.valueOf())) return "—";
-    return `${String(date.getFullYear()).padStart(4, "0")}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-      `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-  }
-
-  function elapsedLabel(value) {
-    const start = Date.parse(value);
-    if (!Number.isFinite(start)) return "—";
-    const minutes = Math.max(0, Math.floor((Date.now() - start) / 60_000));
-    if (minutes >= 1440) return `${Math.floor(minutes / 1440)}일째`;
-    if (minutes >= 60) return `${Math.floor(minutes / 60)}시간째`;
-    if (minutes >= 1) return `${minutes}분째`;
-    return "방금";
-  }
-  const ageSpan = (value, stale) =>
-    `<span class="task-age mono${stale ? " status-warning" : ""}" data-elapsed="${esc(value)}">${elapsedLabel(value)}</span>`;
-
   const format = { esc, label, time, tone, canCancel };
   const v1 = window.monitorV1;
   const currentTasks = () => snapshot?.tasks || [];
 
-  function isStale(task) {
-    if (!snapshot || task.state !== "working") return false;
-    const limit = Number(snapshot.stale_after_seconds) > 0 ? Number(snapshot.stale_after_seconds) : 300;
-    const updated = Date.parse(task.updated_at);
-    const now = Date.parse(snapshot.generated_at) || Date.now();
-    return Number.isFinite(updated) && now - updated > limit * 1000;
-  }
+  // 멈춤 판정은 화면이 아니라 작업별 계산으로 한다. 풀 집계(pool.stale)는 비동기 정리
+  // 시점에 따라 0 으로 남을 수 있어 화면 표시 기준으로 쓰지 않는다.
+  const isStale = (task) => F.isStale(task, snapshot);
+  const staleCount = (tasks) => F.staleCount(tasks, snapshot);
 
   function authHeaders() {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -162,27 +117,6 @@
     }
   }
 
-  function badge(state, stale) {
-    const toneName = stale ? "status-warning" : tone(state);
-    const iconName = stale ? stateIcons.stale : stateIcons[state];
-    return `<span class="badge ${toneName}">${iconName ? icon(iconName) : ""}${esc(stale ? label("stale") : label(state))}</span>`;
-  }
-
-  function taskButton(task) {
-    const stale = isStale(task);
-    const stamp = stale ? task.updated_at : task.created_at || task.updated_at;
-    const meta = [task.issue_ref, task.task_id].filter(Boolean).join(" · ");
-    const age = canCancel(task) || stale
-      ? ageSpan(stamp, stale)
-      : `<span class="task-age mono">${esc(time(task.updated_at))}</span>`;
-    return `<button class="task${stale ? " is-stale" : ""}" type="button" data-task-view="taskLanes" data-id="${esc(task.task_id)}"
-        aria-pressed="false" title="등록 ${esc(time(task.created_at))} · 갱신 ${esc(time(task.updated_at))}">
-      <span class="task-top"><strong>${esc(task.assignee || "미배정")}</strong>${badge(task.state, stale)}</span>
-      <span class="task-meta mono">${esc(meta)}</span>
-      <span>${age}</span>
-    </button>`;
-  }
-
   function findTaskButton(id, view = "taskLanes") {
     return [...$(view).querySelectorAll("[data-task-view]")].find((button) => button.dataset.id === id);
   }
@@ -192,13 +126,15 @@
     const endedStates = endedFilters[$("endFilter").value] || ENDED;
     const ended = tasks.filter((task) => endedStates.includes(task.state));
     const progress = tasks.filter((task) => !queue.includes(task) && !ENDED.includes(task.state));
-    const stale = progress.filter(isStale).length;
+    const stale = staleCount(progress);
     $("queueCount").textContent = queue.length + "건";
     $("progressCount").textContent = stale ? `${progress.length}건 · 멈춤 ${stale}건` : `${progress.length}건`;
     $("endedCount").textContent = `${Math.min(endedLimit, ended.length)} / ${ended.length}건`;
     $("boardCount").textContent = `전체 ${tasks.length}건`;
     const focusId = $("taskLanes").contains(document.activeElement) ? document.activeElement.dataset.id : "";
-    const fill = (id, list, empty) => { $(id).innerHTML = list.map(taskButton).join("") || `<p class="empty">${empty}</p>`; };
+    const fill = (id, list, empty) => {
+      $(id).innerHTML = list.map((task) => F.taskButton(task, isStale(task))).join("") || `<p class="empty">${empty}</p>`;
+    };
     fill("queueList", queue, "대기 중인 작업 없음");
     fill("progressList", progress, "진행 중인 작업 없음");
     fill("endedList", ended.slice(0, endedLimit), "해당 상태의 작업 없음");
@@ -216,24 +152,15 @@
     $("generatedAt").textContent = time(snapshot.generated_at);
     $("generatedAt").dateTime = snapshot.generated_at || "";
     const coordinator = snapshot.coordinator || {};
-    const lease = { active: "유효", expired: "만료", revoked: "박탈", handed_off: "이양", vacant: "공석" };
     $("cmdLeader").textContent = coordinator.status === "active" ? coordinator.leader || "—" : "공석";
-    $("cmdLease").textContent = coordinator.lease_until
-      ? [lease[coordinator.status] || "—", `임기 ${coordinator.term ?? "—"}`, `만료 ${time(coordinator.lease_until)}`].join(" · ")
-      : lease[coordinator.status] || "";
+    $("cmdLease").textContent = F.leaseText(coordinator);
     const pool = snapshot.pool || {};
+    // 상단 멈춤 수는 화면에 보이는 작업별 계산값과 같은 출처를 쓴다.
     $("hudPool").textContent = `사용 ${pool.running ?? 0} / ${pool.max_total ?? "제한 없음"}`;
-    $("hudStale").textContent = `멈춤 ${pool.stale ?? 0}건`;
+    $("hudStale").textContent = `멈춤 ${staleCount(tasks)}건`;
     const agents = snapshot.agents || [];
     $("squadCount").textContent = agents.length + "명";
-    $("squadGrid").innerHTML = agents.map((agent) => {
-      const state = agent.state === "idle" && agent.availability !== "available" ? agent.availability : agent.state;
-      return `<div class="agent">
-        <strong>${esc(agent.name || agent.id)}</strong>
-        <span class="agent-meta">${esc([agent.role, agent.model || agent.family, agent.current_task_id].filter(Boolean).join(" · "))}</span>
-        <span class="agent-status ${tone(state)}">${esc(label(state))}</span>
-      </div>`;
-    }).join("") || '<p class="empty">등록된 에이전트 없음</p>';
+    $("squadGrid").innerHTML = agents.map(F.agentRow).join("") || '<p class="empty">등록된 에이전트 없음</p>';
     const selected = tasks.find((task) => task.task_id === selectedId);
     if (selectedId && !selected) clearDetails();
     renderBoard(tasks);

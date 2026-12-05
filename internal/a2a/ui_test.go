@@ -1,6 +1,7 @@
 package a2a
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -111,12 +112,35 @@ func TestV4UIHasNoEmojiOrExternalURLs(t *testing.T) {
 			t.Errorf("v4 HTML contains %d forbidden %s occurrence(s), first at byte %d", len(matches), name, matches[0][0])
 		}
 	}
-	for _, want := range []string{`class="sprite"`, `id="endFilter"`, `id="showMore"`, `id="cancelPanel"`} {
+	for _, want := range []string{`class="sprite"`, `id="endFilter"`, `id="showMore"`, `id="cancelPanel"`, "window.monitorFormat"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("v4 HTML is missing %q", want)
 		}
 	}
 	if strings.Contains(html, "confirm(") {
 		t.Error("v4 must confirm destructive actions with inline UI, not window.confirm")
+	}
+}
+
+// v4 화면 스크립트가 300줄 규칙과 멈춤 계산 일관성을 지키는지 본다.
+func TestV4ScriptSizeAndStaleSource(t *testing.T) {
+	if lines := bytes.Count(uiMonitorScript, []byte("\n")) + 1; lines > 300 {
+		t.Errorf("ui_monitor.js has %d lines, want <= 300", lines)
+	}
+	script := string(uiMonitorScript)
+	if !strings.Contains(script, "F.staleCount(tasks, snapshot)") {
+		t.Error("상단 멈춤 수가 작업별 계산값이 아니라 풀 집계를 쓰고 있다")
+	}
+	for _, line := range strings.Split(script, "\n") {
+		code := strings.TrimSpace(line)
+		if strings.HasPrefix(code, "//") {
+			continue
+		}
+		if strings.Contains(code, "pool.stale") {
+			t.Errorf("ui_monitor.js 가 pool.stale 을 직접 표시하고 있다: %q", code)
+		}
+	}
+	if !strings.Contains(string(uiMonitorFormat), "function isStale(") {
+		t.Error("멈춤 판정은 ui_monitor_format.js 한 곳에 있어야 한다")
 	}
 }

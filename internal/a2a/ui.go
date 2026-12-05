@@ -33,6 +33,9 @@ var uiMonitorScript []byte
 //go:embed ui_monitor_detail.js
 var uiMonitorDetails []byte
 
+//go:embed ui_monitor_format.js
+var uiMonitorFormat []byte
+
 var (
 	uiHTML   = assembleMonitor("v1", uiV1Insights, uiV1Style, uiV1Script)
 	uiV4HTML = assembleMonitor("v4", nil, nil, nil)
@@ -42,7 +45,7 @@ func assembleMonitor(version string, extraHTML, extraStyle, extraScript []byte) 
 	page := bytes.Replace(uiMonitorTemplate, []byte("<!-- MONITOR_EXT -->"), extraHTML, 1)
 	page = bytes.Replace(page, []byte(`data-version="`+version+`"`), []byte(`aria-current="page"`), 1)
 	style := bytes.Join([][]byte{uiMonitorStyle, extraStyle}, []byte("\n"))
-	script := bytes.Join([][]byte{extraScript, uiMonitorDetails, uiMonitorScript}, []byte("\n"))
+	script := bytes.Join([][]byte{extraScript, uiMonitorFormat, uiMonitorDetails, uiMonitorScript}, []byte("\n"))
 	page = bytes.Replace(page, []byte("/* MONITOR_STYLE */"), style, 1)
 	return bytes.Replace(page, []byte("/* MONITOR_SCRIPT */"), script, 1)
 }
