@@ -1,0 +1,109 @@
+.v1-insights { grid-column: 1 / -1; }
+.v1-filter, .v1-view-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.v1-filter select {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+.v1-views {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  padding-block: 16px;
+}
+.v1-view-head {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.v1-view-head span { text-align: right; }
+.v1-leader {
+  display: table;
+  margin: 0 auto;
+  padding: 7px 16px;
+  background: var(--raised);
+  border-radius: 6px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.v1-workers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  position: relative;
+  overflow: hidden;
+}
+.v1-workers:has(.v1-branch)::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 6px calc(50% - .5px);
+  width: 1px;
+  background: var(--line);
+}
+.v1-workers > .empty { grid-column: 1 / -1; text-align: center; }
+.v1-worker, .v1-timeline-row {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.v1-branch {
+  position: relative;
+  min-width: 0;
+  padding-top: 12px;
+}
+.v1-branch::before, .v1-branch::after {
+  content: "";
+  position: absolute;
+  background: var(--line);
+}
+.v1-branch::before {
+  width: 1px;
+  height: 12px;
+  top: 0;
+  left: 50%;
+}
+.v1-branch::after { height: 1px; top: 6px; width: calc(50% + 6px); }
+.v1-branch:nth-child(odd)::after { left: 50%; }
+.v1-branch:nth-child(even)::after { right: 50%; }
+.v1-branch:only-child::after { content: none; }
+.v1-branch:only-child { grid-column: 1 / -1; }
+.v1-timeline-list, .v1-messages { display: grid; gap: 6px; }
+.v1-timeline-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 9ch;
+  gap: 8px;
+  align-items: center;
+}
+.v1-timeline-row > .mono:last-child { text-align: right; }
+.v1-track {
+  display: block;
+  height: 8px;
+  position: relative;
+  border-radius: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.v1-bar {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: currentColor;
+  border-radius: 2px;
+}
+.v1-message { border-top: 1px solid var(--line); padding-top: 8px; overflow-wrap: anywhere; }
+.v1-message pre { margin-top: 4px; }
+.v1-messages summary { cursor: pointer; margin-bottom: 8px; }
+@media (max-width: 700px) {
+  .v1-views { grid-template-columns: minmax(0, 1fr); }
+  .v1-timeline-row { grid-template-columns: minmax(0, 1fr) minmax(48px, .75fr) 8ch; }
+}

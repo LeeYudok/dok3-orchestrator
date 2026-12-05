@@ -3,7 +3,7 @@
   const TOKEN_KEY = "dok3_a2a_token";
   const PAGE_SIZE = 20;
   const labels = {
-    submitted: "대기", working: "진행 중", completed: "완료", failed: "실패",
+    working: "진행 중", submitted: "대기", completed: "완료", failed: "실패",
     canceled: "취소", "input-required": "확인 필요", rejected: "거절",
     idle: "대기 중", waiting: "대기 중", stale: "멈춤", offline: "오프라인",
     limited: "사용 제한", unknown: "가용성 미확인", error: "오류",
@@ -19,6 +19,7 @@
   const endedFilters = { all: ENDED, completed: ["completed"], failed: ["failed"], canceled: ["canceled"] };
   let snapshot;
   let selectedId = "";
+  let selectedView = "taskLanes";
   let displayedDetail = "";
   let snapshotRequest;
   let detailRequest;
@@ -35,13 +36,12 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
   const canCancel = (task) => task.state === "working" || task.state === "submitted";
-  const currentTasks = () => snapshot?.tasks || [];
-  const carried = (task) => canCancel(task);
   const pad = (value) => String(value).padStart(2, "0");
 
-  function localTime(value) {
-    const date = new Date(value);
-    if (!value || !Number.isFinite(date.getTime())) return "—";
+  // 시각은 브라우저 로컬 기준 YYYY-MM-DD HH:MM:SS 로 통일한다.
+  function time(value) {
+    const date = new Date(typeof value === "number" && value < 1e12 ? value * 1000 : value);
+    if (!value || Number.isNaN(date.valueOf())) return "—";
     return `${String(date.getFullYear()).padStart(4, "0")}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
       `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
   }
@@ -50,13 +50,17 @@
     const start = Date.parse(value);
     if (!Number.isFinite(start)) return "—";
     const minutes = Math.max(0, Math.floor((Date.now() - start) / 60_000));
-    if (minutes >= 60 * 24) return `${Math.floor(minutes / 1440)}일째`;
+    if (minutes >= 1440) return `${Math.floor(minutes / 1440)}일째`;
     if (minutes >= 60) return `${Math.floor(minutes / 60)}시간째`;
     if (minutes >= 1) return `${minutes}분째`;
     return "방금";
   }
-  const elapsedSpan = (value) =>
-    `<span class="mono task-age" data-elapsed="${esc(value)}">${elapsedLabel(value)}</span>`;
+  const ageSpan = (value, stale) =>
+    `<span class="task-age mono${stale ? " status-warning" : ""}" data-elapsed="${esc(value)}">${elapsedLabel(value)}</span>`;
+
+  const format = { esc, label, time, tone, canCancel };
+  const v1 = window.monitorV1;
+  const currentTasks = () => snapshot?.tasks || [];
 
   function isStale(task) {
     if (!snapshot || task.state !== "working") return false;
@@ -88,7 +92,7 @@
   }
 
   function pushLog(message) {
-    logs.unshift([localTime(Date.now()), message]);
+    logs.unshift([time(Date.now()), message]);
     if (logs.length > 40) logs.pop();
     $("logCount").textContent = logs.length + "건";
     $("logBox").innerHTML = logs.map(([when, text]) =>
@@ -119,7 +123,8 @@
   function clearSnapshot() {
     snapshot = undefined;
     clearDetails();
-    $("taskLanes").querySelectorAll(".lane-list").forEach((list) => { list.innerHTML = ""; });
+    v1?.render(null);
+    for (const id of ["queueList", "progressList", "endedList"]) $(id).innerHTML = "";
     for (const id of ["squadCount", "generatedAt", "cmdLease", "hudStale", "boardCount"]) $(id).textContent = "";
     for (const id of ["cmdLeader", "hudPool"]) $(id).textContent = "—";
     $("squadGrid").innerHTML = '<p class="empty">에이전트 상태를 확인할 수 없습니다.</p>';
@@ -158,60 +163,63 @@
   }
 
   function badge(state, stale) {
-    const tone_ = stale ? "status-warning" : tone(state);
+    const toneName = stale ? "status-warning" : tone(state);
     const iconName = stale ? stateIcons.stale : stateIcons[state];
-    return `<span class="badge ${tone_}">${iconName ? icon(iconName) : ""}${esc(stale ? label("stale") : label(state))}</span>`;
+    return `<span class="badge ${toneName}">${iconName ? icon(iconName) : ""}${esc(stale ? label("stale") : label(state))}</span>`;
   }
 
   function taskButton(task) {
     const stale = isStale(task);
     const stamp = stale ? task.updated_at : task.created_at || task.updated_at;
-    const age = carried(task) || stale
-      ? `<span class="mono task-age${stale ? " status-warning" : ""}" data-elapsed="${esc(stamp)}">${elapsedLabel(stamp)}</span>`
-      : `<span class="mono task-age">${esc(localTime(task.updated_at))}</span>`;
-    return `<button class="task${stale ? " is-stale" : ""}" type="button" data-id="${esc(task.task_id)}" aria-pressed="false"
-        title="등록 ${esc(localTime(task.created_at))} · 갱신 ${esc(localTime(task.updated_at))}">
+    const meta = [task.issue_ref, task.task_id].filter(Boolean).join(" · ");
+    const age = canCancel(task) || stale
+      ? ageSpan(stamp, stale)
+      : `<span class="task-age mono">${esc(time(task.updated_at))}</span>`;
+    return `<button class="task${stale ? " is-stale" : ""}" type="button" data-task-view="taskLanes" data-id="${esc(task.task_id)}"
+        aria-pressed="false" title="등록 ${esc(time(task.created_at))} · 갱신 ${esc(time(task.updated_at))}">
       <span class="task-top"><strong>${esc(task.assignee || "미배정")}</strong>${badge(task.state, stale)}</span>
-      <span class="task-meta mono">${esc([task.issue_ref, task.task_id].filter(Boolean).join(" · "))}</span>
+      <span class="task-meta mono">${esc(meta)}</span>
       <span>${age}</span>
     </button>`;
   }
 
-  function findTaskButton(id) {
-    return [...$("taskLanes").querySelectorAll(".task")].find((button) => button.dataset.id === id);
+  function findTaskButton(id, view = "taskLanes") {
+    return [...$(view).querySelectorAll("[data-task-view]")].find((button) => button.dataset.id === id);
   }
 
-  function renderLanes(tasks) {
+  function renderBoard(tasks) {
     const queue = tasks.filter((task) => task.state === "submitted");
+    const endedStates = endedFilters[$("endFilter").value] || ENDED;
+    const ended = tasks.filter((task) => endedStates.includes(task.state));
     const progress = tasks.filter((task) => !queue.includes(task) && !ENDED.includes(task.state));
-    const filter = endedFilters[$("endFilter").value] || ENDED;
-    const ended = tasks.filter((task) => filter.includes(task.state));
     const stale = progress.filter(isStale).length;
     $("queueCount").textContent = queue.length + "건";
     $("progressCount").textContent = stale ? `${progress.length}건 · 멈춤 ${stale}건` : `${progress.length}건`;
     $("endedCount").textContent = `${Math.min(endedLimit, ended.length)} / ${ended.length}건`;
     $("boardCount").textContent = `전체 ${tasks.length}건`;
-    const focusId = document.activeElement?.dataset.id;
-    $("queueList").innerHTML = queue.map(taskButton).join("") || '<p class="empty">대기 중인 작업 없음</p>';
-    $("progressList").innerHTML = progress.map(taskButton).join("") || '<p class="empty">진행 중인 작업 없음</p>';
-    $("endedList").innerHTML = ended.slice(0, endedLimit).map(taskButton).join("") || '<p class="empty">해당 상태의 작업 없음</p>';
+    const focusId = $("taskLanes").contains(document.activeElement) ? document.activeElement.dataset.id : "";
+    const fill = (id, list, empty) => { $(id).innerHTML = list.map(taskButton).join("") || `<p class="empty">${empty}</p>`; };
+    fill("queueList", queue, "대기 중인 작업 없음");
+    fill("progressList", progress, "진행 중인 작업 없음");
+    fill("endedList", ended.slice(0, endedLimit), "해당 상태의 작업 없음");
     $("showMore").hidden = ended.length <= endedLimit;
     for (const button of $("taskLanes").querySelectorAll(".task")) {
       button.setAttribute("aria-pressed", String(button.dataset.id === selectedId));
     }
     if (focusId) (findTaskButton(focusId) || $("refreshBtn")).focus({ preventScroll: true });
+    v1?.render(snapshot, selectedId, format);
   }
 
   function renderSnapshot() {
     const tasks = currentTasks();
     $("boardPlaceholder").hidden = true;
-    $("generatedAt").textContent = localTime(snapshot.generated_at);
+    $("generatedAt").textContent = time(snapshot.generated_at);
     $("generatedAt").dateTime = snapshot.generated_at || "";
     const coordinator = snapshot.coordinator || {};
     const lease = { active: "유효", expired: "만료", revoked: "박탈", handed_off: "이양", vacant: "공석" };
     $("cmdLeader").textContent = coordinator.status === "active" ? coordinator.leader || "—" : "공석";
     $("cmdLease").textContent = coordinator.lease_until
-      ? [lease[coordinator.status] || "—", `임기 ${coordinator.term ?? "—"}`, `만료 ${localTime(coordinator.lease_until)}`].join(" · ")
+      ? [lease[coordinator.status] || "—", `임기 ${coordinator.term ?? "—"}`, `만료 ${time(coordinator.lease_until)}`].join(" · ")
       : lease[coordinator.status] || "";
     const pool = snapshot.pool || {};
     $("hudPool").textContent = `사용 ${pool.running ?? 0} / ${pool.max_total ?? "제한 없음"}`;
@@ -228,7 +236,7 @@
     }).join("") || '<p class="empty">등록된 에이전트 없음</p>';
     const selected = tasks.find((task) => task.task_id === selectedId);
     if (selectedId && !selected) clearDetails();
-    renderLanes(tasks);
+    renderBoard(tasks);
     if (selected && displayedDetail && displayedDetail !== detailKey(selected) && !detailRequest) loadTaskDetail(selected);
     $("abortBtn").disabled = canceling || !tasks.some(canCancel);
   }
@@ -244,31 +252,6 @@
     return data.result || {};
   }
 
-  function detailMarkup(result, taskId) {
-    const task = result.task || result;
-    const job = task.job || {};
-    const messages = result.messages || task.messages || [];
-    const reply = [...messages].reverse().find((message) => message.intent === "reply")
-      || (messages.length > 1 ? messages.at(-1) : null);
-    const block = (title, value) => value ? `<section><h3>${title}</h3><pre>${esc(value)}</pre></section>` : "";
-    const handoffs = (job.handoffs || []).map((h) => `${h.from} → ${h.to}${h.reason ? ` (${h.reason})` : ""}`);
-    const meta = [task.assignee, label(task.state), job.session_name || task.session_name, job.phase].filter(Boolean);
-    const times = [`등록 ${localTime(task.created_at)}`, `갱신 ${localTime(task.updated_at)}`];
-    return `<div class="detail-content">
-      <div><h3>${esc(task.title || taskId)}</h3>
-        <p class="muted">${esc(meta.join(" · "))}</p>
-        <p class="muted mono">${esc(times.join(" · "))}</p>
-        ${job.attempts != null ? `<p class="muted">시도 ${esc(job.attempts)} / ${esc(job.max_attempts ?? "—")}</p>` : ""}
-      </div>
-      ${block("작업 지시", job.prompt)}
-      ${block("인계 이력", handoffs.join("\n"))}
-      ${block("대체 에이전트", (job.fallback || []).join(" → "))}
-      ${block("최근 오류", job.last_error)}
-      ${block("완료 보고", reply?.content || reply?.body)}
-      ${canCancel(task) ? '<button class="danger" id="cancelOneBtn" type="button">이 작업 취소</button>' : ""}
-    </div>`;
-  }
-
   const detailKey = (task) => `${task.task_id}|${task.updated_at}|${task.state}`;
 
   async function loadTaskDetail(task) {
@@ -278,7 +261,9 @@
     try {
       const result = await rpc("tasks/get", { task_id: task.task_id }, request.signal);
       if (request.signal.aborted) return;
-      $("detailBox").innerHTML = detailMarkup(result, task.task_id);
+      const historyOpen = $("detailBox").querySelector(".v1-messages")?.open;
+      $("detailBox").innerHTML = monitorDetailMarkup(result, task.task_id, format, v1);
+      if (historyOpen) $("detailBox").querySelector(".v1-messages").open = true;
       displayedDetail = key;
       $("cancelOneBtn")?.addEventListener("click", (event) => askCancel([task], event.currentTarget));
     } catch (error) {
@@ -290,8 +275,9 @@
     }
   }
 
+  // window.confirm 대신 화면 안 확인 단계를 거친다. 확인 전에는 요청을 보내지 않는다.
   function askCancel(tasks, trigger) {
-    if (canceling || !tasks.length || $("connection").dataset.state !== "ready") return;
+    if (canceling || $("connection").dataset.state !== "ready" || !tasks.length) return;
     pendingCancel = tasks;
     cancelTrigger = trigger;
     $("cancelQuestion").textContent = tasks.length === 1
@@ -323,7 +309,7 @@
     canceling = false;
     const failures = results.filter((result) => result.status === "rejected");
     if (ids.length > failures.length) pushLog(`작업 ${ids.length - failures.length}건 취소`);
-    if (ids.length === failures.length && !ids.length) pushLog("취소할 수 있는 작업이 없습니다.");
+    else if (!ids.length) pushLog("취소할 수 있는 작업이 없습니다.");
     showError(failures.length ? `작업 ${failures.length}건을 취소하지 못했습니다. ${failures[0].reason.message}` : "");
     await refresh({ replace: true });
     $("abortBtn").disabled = !currentTasks().some(canCancel);
@@ -333,29 +319,28 @@
   $("cancelPanel").onkeydown = (event) => { if (event.key === "Escape") closeCancel(); };
   $("confirmCancel").onclick = confirmCancel;
 
-  $("taskLanes").addEventListener("click", (event) => {
-    const id = event.target.closest(".task")?.dataset.id;
+  document.querySelector(".workspace").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-task-view]");
+    const id = button?.dataset.id;
     const task = currentTasks().find((item) => item.task_id === id);
     if (!task) return;
+    selectedView = button.dataset.taskView;
     if (selectedId !== id) {
       selectedId = id;
       displayedDetail = "";
       $("detailBox").innerHTML = '<p class="empty" role="status">작업 상세를 불러오는 중입니다.</p>';
     }
-    renderLanes(currentTasks());
+    renderBoard(currentTasks());
     $("backToTask").hidden = false;
     $("detailHeading").focus();
     loadTaskDetail(task);
   });
-  $("backToTask").onclick = () => {
-    (findTaskButton(selectedId) || $("refreshBtn")).focus();
-    $("taskLanes").scrollIntoView?.({ block: "start" });
-  };
-  $("endFilter").onchange = () => { endedLimit = PAGE_SIZE; renderLanes(currentTasks()); };
+  $("backToTask").onclick = () => (findTaskButton(selectedId, selectedView) || findTaskButton(selectedId))?.focus();
+  $("endFilter").onchange = () => { endedLimit = PAGE_SIZE; renderBoard(currentTasks()); };
   $("showMore").onclick = () => {
     const firstNew = endedLimit;
     endedLimit += PAGE_SIZE;
-    renderLanes(currentTasks());
+    renderBoard(currentTasks());
     $("endedList").children[firstNew]?.focus();
   };
   $("abortBtn").onclick = (event) => askCancel(currentTasks().filter(canCancel), event.currentTarget);

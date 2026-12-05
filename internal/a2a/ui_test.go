@@ -19,7 +19,7 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 	})
 	h := withHealthz(withPublicUI(RequireToken("secret-token", inner)))
 
-	for _, path := range []string{"/", "/ui", "/v4/ui"} {
+	for _, path := range []string{"/", "/ui", "/v1/ui", "/v4/ui"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -32,13 +32,23 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "dok3orchestrator") {
 			t.Fatalf("GET %s body missing dok3orchestrator", path)
 		}
-		if path == "/v4/ui" {
-			body := rec.Body.String()
-			for _, asset := range []string{".lane-progress", "function renderSnapshot()"} {
-				if !strings.Contains(body, asset) {
-					t.Fatalf("GET %s missing embedded asset %q", path, asset)
-				}
+		body := rec.Body.String()
+		for _, asset := range []string{".lane-progress", "function renderSnapshot()", "function monitorDetailMarkup("} {
+			if !strings.Contains(body, asset) {
+				t.Fatalf("GET %s missing embedded asset %q", path, asset)
 			}
+		}
+		for _, v1Only := range []string{`id="v1Insights"`, "window.monitorV1 ="} {
+			if strings.Contains(body, v1Only) != (path != "/v4/ui") {
+				t.Fatalf("GET %s unexpected v1 feature %q", path, v1Only)
+			}
+		}
+		version := "v1"
+		if path == "/v4/ui" {
+			version = "v4"
+		}
+		if !strings.Contains(body, `aria-current="page">`+version+"<") {
+			t.Fatalf("GET %s missing active version %s", path, version)
 		}
 	}
 
@@ -101,10 +111,12 @@ func TestV4UIHasNoEmojiOrExternalURLs(t *testing.T) {
 			t.Errorf("v4 HTML contains %d forbidden %s occurrence(s), first at byte %d", len(matches), name, matches[0][0])
 		}
 	}
-	if !strings.Contains(html, `class="sprite"`) {
-		t.Error("v4 HTML is missing the inline Phosphor icon sprite")
+	for _, want := range []string{`class="sprite"`, `id="endFilter"`, `id="showMore"`, `id="cancelPanel"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("v4 HTML is missing %q", want)
+		}
 	}
 	if strings.Contains(html, "confirm(") {
-		t.Error("v4 HTML must confirm destructive actions with inline UI, not window.confirm")
+		t.Error("v4 must confirm destructive actions with inline UI, not window.confirm")
 	}
 }

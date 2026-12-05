@@ -4,11 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>작업 대시보드 · dok3orchestrator</title>
-<style>/* V4_STYLE */</style>
+<style>/* MONITOR_STYLE */</style>
 </head>
 <body>
 <!-- Phosphor Icons (regular) — MIT License, Copyright (c) 2023 Phosphor Icons.
-     외부 CDN 을 쓰지 않도록 필요한 path 만 인라인으로 넣는다. -->
+     외부 CDN 을 쓰지 않도록 필요한 path 만 문서 안에 인라인한다. -->
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
   <symbol id="icon-refresh" viewBox="0 0 256 256"><path d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z"/></symbol>
   <symbol id="icon-users" viewBox="0 0 256 256"><path d="M117.25,157.92a60,60,0,1,0-66.5,0A95.83,95.83,0,0,0,3.53,195.63a8,8,0,1,0,13.4,8.74,80,80,0,0,1,134.14,0,8,8,0,0,0,13.4-8.74A95.83,95.83,0,0,0,117.25,157.92ZM40,108a44,44,0,1,1,44,44A44.05,44.05,0,0,1,40,108Zm210.14,98.7a8,8,0,0,1-11.07-2.33A79.83,79.83,0,0,0,172,168a8,8,0,0,1,0-16,44,44,0,1,0-16.34-84.87,8,8,0,1,1-5.94-14.85,60,60,0,0,1,55.53,105.64,95.83,95.83,0,0,1,47.22,37.71A8,8,0,0,1,250.14,206.7Z"/></symbol>
@@ -21,7 +21,7 @@
 <header class="topbar">
   <div class="topbar-inner">
     <nav class="versions" aria-label="모니터 버전">
-      <a href="/v1/ui">v1</a><a href="/v2/ui">v2</a><a href="/v3/ui">v3</a><a href="/v4/ui" aria-current="page">v4</a>
+      <a href="/v1/ui" data-version="v1">v1</a><a href="/v2/ui">v2</a><a href="/v3/ui">v3</a><a href="/v4/ui" data-version="v4">v4</a>
     </nav>
     <div class="controls">
       <label class="auto"><input type="checkbox" id="autoToggle" checked /> 3초마다 갱신</label>
@@ -35,13 +35,11 @@
     <h1>작업 대시보드</h1>
     <p class="connection" id="connection" role="status" data-state="loading">연결 중</p>
   </div>
-
   <dl class="summary" aria-label="운영 요약">
     <div><dt>지휘자</dt><dd id="cmdLeader">—</dd><dd id="cmdLease" class="muted"></dd></div>
     <div><dt>작업 풀</dt><dd id="hudPool" class="mono">—</dd><dd id="hudStale" class="muted"></dd></div>
     <div><dt>마지막 동기화 (로컬)</dt><dd><time id="generatedAt" class="mono"></time></dd></div>
   </dl>
-
   <form id="tokenBar" class="token-bar" hidden>
     <label for="tokenInput">접속 토큰</label>
     <input id="tokenInput" type="password" autocomplete="off" />
@@ -57,42 +55,42 @@
     </div>
   </section>
 
-  <section class="board" aria-labelledby="boardHeading">
-    <div class="section-head">
-      <h2 id="boardHeading"><svg class="icon" aria-hidden="true"><use href="#icon-tasks"/></svg> 작업 현황</h2>
-      <span class="muted" id="boardCount"></span>
-    </div>
-    <div class="lanes" id="taskLanes">
-      <section class="lane lane-queue" aria-labelledby="laneQueueHeading">
-        <div class="lane-head"><h3 id="laneQueueHeading">대기</h3><span id="queueCount" class="mono muted">0건</span></div>
-        <div id="queueList" class="lane-list"></div>
-      </section>
-      <section class="lane lane-progress" aria-labelledby="laneProgressHeading">
-        <div class="lane-head"><h3 id="laneProgressHeading">진행 중</h3><span id="progressCount" class="mono muted">0건</span></div>
-        <div id="progressList" class="lane-list"></div>
-      </section>
-      <section class="lane lane-ended" aria-labelledby="laneEndedHeading">
-        <div class="lane-head"><h3 id="laneEndedHeading">종료</h3><span id="endedCount" class="mono muted">0건</span></div>
-        <label class="lane-filter" for="endFilter">상태
-          <select id="endFilter">
-            <option value="all">전체</option>
-            <option value="completed">완료</option>
-            <option value="failed">실패</option>
-            <option value="canceled">취소</option>
-          </select>
-        </label>
-        <div id="endedList" class="lane-list"></div>
-        <button id="showMore" type="button" aria-controls="endedList" hidden>더 보기</button>
-      </section>
-    </div>
-    <p class="empty" id="boardPlaceholder">작업 상태를 불러오는 중입니다.</p>
-  </section>
-
   <div class="workspace">
+    <section class="board" aria-labelledby="boardHeading">
+      <div class="section-head">
+        <h2 id="boardHeading"><svg class="icon" aria-hidden="true"><use href="#icon-tasks"/></svg> 작업 현황</h2>
+        <span id="boardCount" class="muted"></span>
+      </div>
+      <div class="lanes" id="taskLanes">
+        <section class="lane lane-queue" aria-labelledby="laneQueueHeading">
+          <div class="lane-head"><h3 id="laneQueueHeading">대기</h3><span id="queueCount" class="mono muted">0건</span></div>
+          <div id="queueList" class="lane-list"></div>
+        </section>
+        <section class="lane lane-progress" aria-labelledby="laneProgressHeading">
+          <div class="lane-head"><h3 id="laneProgressHeading">진행 중</h3><span id="progressCount" class="mono muted">0건</span></div>
+          <div id="progressList" class="lane-list"></div>
+        </section>
+        <section class="lane lane-ended" aria-labelledby="laneEndedHeading">
+          <div class="lane-head"><h3 id="laneEndedHeading">종료</h3><span id="endedCount" class="mono muted">0건</span></div>
+          <label class="lane-filter" for="endFilter">상태
+            <select id="endFilter">
+              <option value="all">전체</option>
+              <option value="completed">완료</option>
+              <option value="failed">실패</option>
+              <option value="canceled">취소</option>
+            </select>
+          </label>
+          <div id="endedList" class="lane-list"></div>
+          <button id="showMore" type="button" aria-controls="endedList" hidden>더 보기</button>
+        </section>
+      </div>
+      <p class="empty" id="boardPlaceholder">작업 상태를 불러오는 중입니다.</p>
+    </section>
+
     <section class="details" aria-labelledby="detailHeading">
       <div class="section-head detail-head">
         <h2 id="detailHeading" tabindex="-1">작업 상세</h2>
-        <button id="backToTask" type="button" hidden>작업 현황으로</button>
+        <button id="backToTask" type="button" hidden>선택한 작업으로</button>
       </div>
       <div id="detailBox"><p class="empty">작업을 선택하면 상세 정보가 표시됩니다.</p></div>
     </section>
@@ -114,8 +112,9 @@
         <button id="abortBtn" type="button" class="danger" disabled>대기·진행 작업 모두 취소</button>
       </div>
     </aside>
+    <!-- MONITOR_EXT -->
   </div>
 </main>
-<script>/* V4_SCRIPT */</script>
+<script>/* MONITOR_SCRIPT */</script>
 </body>
 </html>
