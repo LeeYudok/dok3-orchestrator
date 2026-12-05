@@ -1,7 +1,6 @@
 package a2a
 
 import (
-	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -20,7 +19,7 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 	})
 	h := withHealthz(withPublicUI(RequireToken("secret-token", inner)))
 
-	for _, path := range []string{"/", "/ui", "/v1/ui", "/v4/ui"} {
+	for _, path := range []string{"/", "/ui", "/v1/ui"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -39,17 +38,10 @@ func TestPublicUIAndTokenProtection(t *testing.T) {
 				t.Fatalf("GET %s missing embedded asset %q", path, asset)
 			}
 		}
-		for _, v1Only := range []string{`id="v1Insights"`, `id="workSummary"`, "window.monitorV1 =", "window.monitorWorkBoard ="} {
-			if strings.Contains(body, v1Only) != (path != "/v4/ui") {
-				t.Fatalf("GET %s unexpected v1 feature %q", path, v1Only)
+		for _, marker := range []string{`id="v1Insights"`, `id="workSummary"`, `aria-current="page">v1<`, `id="cancelDialog"`, `id="markdownDialog"`} {
+			if !strings.Contains(body, marker) {
+				t.Fatalf("GET %s missing v1 feature %q", path, marker)
 			}
-		}
-		version := "v1"
-		if path == "/v4/ui" {
-			version = "v4"
-		}
-		if !strings.Contains(body, `aria-current="page">`+version+"<") {
-			t.Fatalf("GET %s missing active version %s", path, version)
 		}
 	}
 
@@ -99,76 +91,28 @@ func TestMonitorCancellationChecksCurrentTaskState(t *testing.T) {
 	}
 }
 
-func TestV4UIHasNoEmojiOrExternalURLs(t *testing.T) {
+func TestV1MonitorAssetsAndRemovedV4Route(t *testing.T) {
+	handler := withPublicUI(NewMux(&dispatch.Dispatcher{}))
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(method, "/v4/ui", nil))
+		if rec.Code != http.StatusNotFound || rec.Header().Get("Location") != "" {
+			t.Fatalf("%s removed monitor route = %d, location %q", method, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+
 	rec := httptest.NewRecorder()
-	serveUIV4(rec, httptest.NewRequest(http.MethodGet, "/v4/ui", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/ui", nil))
 	html := rec.Body.String()
 	for name, pattern := range map[string]string{
 		"emoji":        `[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`,
 		"external URL": `(?i)https?://`,
 	} {
-		matches := regexp.MustCompile(pattern).FindAllStringIndex(html, -1)
-		if len(matches) != 0 {
-			t.Errorf("v4 HTML contains %d forbidden %s occurrence(s), first at byte %d", len(matches), name, matches[0][0])
+		if regexp.MustCompile(pattern).Match(uiMonitorTemplate) {
+			t.Errorf("v1 HTML contains forbidden %s", name)
 		}
 	}
-	for _, want := range []string{`class="sprite"`, `id="endFilter"`, `id="showMore"`, `id="cancelPanel"`, "window.monitorFormat"} {
-		if !strings.Contains(html, want) {
-			t.Errorf("v4 HTML is missing %q", want)
-		}
-	}
-	if strings.Contains(html, "confirm(") {
-		t.Error("v4 must confirm destructive actions with inline UI, not window.confirm")
-	}
-}
-
-// v4 화면 스크립트가 300줄 규칙과 멈춤 계산 일관성을 지키는지 본다.
-func TestV4ScriptSizeAndStaleSource(t *testing.T) {
-	if lines := bytes.Count(uiV4Script, []byte("\n")) + 1; lines > 300 {
-		t.Errorf("ui_monitor.js has %d lines, want <= 300", lines)
-	}
-	script := string(uiV4Script)
-	if !strings.Contains(script, "F.staleCount(tasks, snapshot)") {
-		t.Error("상단 멈춤 수가 작업별 계산값이 아니라 풀 집계를 쓰고 있다")
-	}
-	for _, line := range strings.Split(script, "\n") {
-		code := strings.TrimSpace(line)
-		if strings.HasPrefix(code, "//") {
-			continue
-		}
-		if strings.Contains(code, "pool.stale") {
-			t.Errorf("ui_monitor.js 가 pool.stale 을 직접 표시하고 있다: %q", code)
-		}
-	}
-	if !strings.Contains(string(uiV4Format), "function isStale(") {
-		t.Error("멈춤 판정은 ui_v4_format.js 한 곳에 있어야 한다")
-	}
-}
-
-// v4 개선이 v1 화면(/·/ui·/v1/ui)을 바꾸지 않았는지 본다.
-func TestV4ChangesDoNotLeakIntoV1(t *testing.T) {
-	page := func(path string) string {
-		rec := httptest.NewRecorder()
-		withPublicUI(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		return rec.Body.String()
-	}
-	v1 := page("/v1/ui")
-	v4 := page("/v4/ui")
-	for _, marker := range []string{`class="sprite"`, `id="cancelPanel"`, "window.monitorFormat"} {
-		if strings.Contains(v1, marker) {
-			t.Errorf("v1 화면에 v4 전용 요소 %q 가 들어갔다", marker)
-		}
-		if !strings.Contains(v4, marker) {
-			t.Errorf("v4 화면에 %q 가 없다", marker)
-		}
-	}
-	if !strings.Contains(v1, `id="v1Insights"`) {
-		t.Error("v1 화면에서 v1 전용 섹션이 사라졌다")
-	}
-	if strings.Contains(v4, `id="v1Insights"`) {
-		t.Error("v4 화면에 v1 전용 섹션이 들어갔다")
-	}
-	if !strings.Contains(v1, "표시된 대기·진행 작업 취소") {
-		t.Error("v1 화면의 취소 버튼 문구가 바뀌었다(공용 자산 침범)")
+	if strings.Contains(html, "/v4/ui") || strings.Contains(string(uiMonitorScript), "confirm(") {
+		t.Error("v1 retains a removed menu entry or a native confirmation prompt")
 	}
 }

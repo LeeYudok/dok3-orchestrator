@@ -25,7 +25,7 @@ func TestWorkBoardCountsPastSnapshotCapAndPagesOldestFirst(t *testing.T) {
 	if len(snapshot.Tasks) != 50 || snapshot.Tasks[0].State != "completed" {
 		t.Fatalf("recent snapshot = %d tasks", len(snapshot.Tasks))
 	}
-	first := snapshot.WorkBoard.Page(nil, "")
+	first := snapshot.WorkBoard.Page(nil, "", "")
 	queue := first.Sections["queue"]
 	if queue.Total != 180 || queue.Pages != 30 || len(queue.Tasks) != 6 || queue.Tasks[0].TaskID != "queued-000" {
 		t.Fatalf("first queue page = %+v", queue)
@@ -33,7 +33,7 @@ func TestWorkBoardCountsPastSnapshotCapAndPagesOldestFirst(t *testing.T) {
 	if first.QueueCounts["manual"] != 180 || first.Sections["done"].Total != 60 {
 		t.Fatalf("full counts = %+v / %+v", first.QueueCounts, first.Sections["done"])
 	}
-	last := snapshot.WorkBoard.Page(map[string]int{"queue": 1_000_000}, "").Sections["queue"]
+	last := snapshot.WorkBoard.Page(map[string]int{"queue": 1_000_000}, "", "").Sections["queue"]
 	if last.Page != 30 || last.Tasks[5].TaskID != "queued-179" {
 		t.Fatalf("last queue page = %+v", last)
 	}
@@ -54,20 +54,55 @@ func TestWorkBoardQueueReadinessUsesCurrentPrerequisites(t *testing.T) {
 		{TaskID: "capacity", State: "submitted", Queue: &board.TaskQueue{Approved: true, BlockedReason: board.ReasonPoolFull}},
 		{TaskID: "manual", State: "submitted"},
 	}
-	full := buildWorkBoard(tasks)
+	full := buildWorkBoard(tasks, time.Now(), DefaultStaleAfter)
 	for _, key := range []string{"ready", "approval", "dependency", "blocked", "manual"} {
 		if full.QueueCounts[key] != 1 {
 			t.Errorf("queue counts = %+v", full.QueueCounts)
 		}
 	}
-	ready := full.Page(nil, "ready").Sections["queue"].Tasks[0]
+	ready := full.Page(nil, "ready", "").Sections["queue"].Tasks[0]
 	if ready.BlockedReason != "" || ready.BlockedDetail != "" {
 		t.Fatalf("ready task has stale blocker: %+v", ready)
 	}
-	filtered := full.Page(nil, "dependency")
+	filtered := full.Page(nil, "dependency", "")
 	queue := filtered.Sections["queue"]
 	if queue.Total != 1 || queue.Tasks[0].BlockedReason != board.ReasonDependencyBlocked ||
 		queue.Tasks[0].BlockedDetail != "선행 작업 dependency 종료(failed)" || filtered.Sections["progress"].Total != 1 || filtered.QueueCounts["ready"] != 1 {
 		t.Fatalf("filtered board = %+v", filtered)
+	}
+}
+
+func TestWorkBoardCountsStaleAcrossPages(t *testing.T) {
+	now := time.Unix(1000, 0)
+	tasks := []board.Task{
+		{TaskID: "boundary", State: "working", UpdatedAt: 700},
+		{TaskID: "missing", State: "working"},
+		{TaskID: "old", State: "working", UpdatedAt: 699},
+		{TaskID: "done", State: "completed", UpdatedAt: 1},
+	}
+	for i := range 7 {
+		tasks = append(tasks, board.Task{TaskID: fmt.Sprintf("old-%d", i), State: "working", UpdatedAt: 699})
+	}
+	board := buildWorkBoard(tasks, now, 300*time.Second)
+	first := board.Page(nil, "", "")
+	second := board.Page(map[string]int{"progress": 2}, "", "")
+	if first.Stale != 8 || second.Stale != 8 ||
+		first.Sections["progress"].Tasks[0].Stale || first.Sections["progress"].Tasks[1].Stale ||
+		!first.Sections["progress"].Tasks[2].Stale || !second.Sections["progress"].Tasks[0].Stale {
+		t.Fatalf("unexpected stale counts or flags: %+v / %+v", first, second)
+	}
+}
+
+func TestWorkBoardFiltersHistoryWithoutChangingTotals(t *testing.T) {
+	tasks := []board.Task{
+		{TaskID: "done", State: "completed"}, {TaskID: "canceled", State: "canceled"},
+		{TaskID: "failed", State: "failed"},
+	}
+	full := buildWorkBoard(tasks, time.Now(), DefaultStaleAfter)
+	page := full.Page(nil, "", "canceled")
+	section := page.Sections["done"]
+	if page.HistoryTotal != 2 || section.Total != 1 || section.Tasks[0].TaskID != "canceled" ||
+		page.Sections["failed"].Total != 1 {
+		t.Fatalf("filtered history = %+v", page)
 	}
 }

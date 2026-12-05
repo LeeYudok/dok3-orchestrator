@@ -1,6 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const TOKEN_KEY = "dok3_a2a_token";
+  const cancelDialog = $("cancelDialog");
   const labels = {
     working: "진행 중", submitted: "대기", completed: "완료", failed: "실패",
     canceled: "취소", "input-required": "입력 필요", rejected: "거절",
@@ -20,19 +21,20 @@
   let snapshotRequest;
   let detailRequest;
   let canceling = false;
+  let cancelSelection = [];
   const logs = [];
-
   const label = (value) => labels[value] || value || "미확인";
   const tone = (value) => tones[value] || "muted";
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
-  const time = (value) => {
-    const date = new Date(typeof value === "number" && value < 1e12 ? value * 1000 : value);
-    return value && !Number.isNaN(date.valueOf()) ? date.toLocaleTimeString("en-GB", { hourCycle: "h23" }) : "—";
-  };
+  const dateValue = (value) => new Date(typeof value === "number" && value < 1e12 ? value * 1000 : value);
+  const time = (value) => value && !Number.isNaN(dateValue(value).valueOf())
+    ? dateValue(value).toLocaleTimeString("en-GB", { hourCycle: "h23" }) : "—";
+  const fullTime = (value) => value && !Number.isNaN(dateValue(value).valueOf())
+    ? dateValue(value).toLocaleString("sv-SE", { hourCycle: "h23" }) : "—";
   const canCancel = (task) => task.state === "working" || task.state === "submitted";
-  const format = { esc, label, time, tone, canCancel };
+  const format = { esc, label, time, fullTime, tone, canCancel };
   const v1 = window.monitorV1;
   const workBoard = window.monitorWorkBoard;
   const visibleTasks = () => workBoard.tasks(snapshot?.work_board);
@@ -55,6 +57,7 @@
   function setConnection(state, text) {
     const indicator = $("connection");
     indicator.dataset.state = state;
+    $("confirmCancel").disabled = state !== "ready";
     if (indicator.textContent !== text) indicator.textContent = text;
   }
 
@@ -90,9 +93,12 @@
   function clearSnapshot() {
     snapshot = undefined;
     clearDetails();
+    window.monitorMarkdown.clear();
+    cancelSelection = [];
+    if (cancelDialog.open) cancelDialog.close();
     v1?.render(null);
     workBoard.render(null);
-    for (const id of ["squadCount", "generatedAt", "cmdLease"]) $(id).textContent = "";
+    for (const id of ["squadCount", "generatedAt", "cmdLease", "hudStale"]) $(id).textContent = "";
     for (const id of ["cmdLeader", "hudPool"]) $(id).textContent = "—";
     $("squadGrid").innerHTML = '<p class="empty">에이전트 상태를 확인할 수 없습니다.</p>';
     $("boardPlaceholder").hidden = false;
@@ -130,35 +136,28 @@
     }
   }
 
-  function taskButton(task) {
-    const elapsed = Math.floor((Date.parse(snapshot.generated_at) - Date.parse(task.created_at)) / 60_000);
-    const stamp = task.state === "working" && elapsed >= 0 ? `${elapsed}분 경과` : time(task.updated_at);
-    const waiting = workBoard.queueHint(task);
-    return `<button class="task" type="button" data-task-view="taskLanes" data-id="${esc(task.task_id)}" aria-pressed="false">
-      <span class="task-top"><strong>${esc(task.assignee || "미배정")}</strong>
-        <span class="task-time mono" title="마지막 갱신 ${esc(time(task.updated_at))}">${esc(waiting ? workBoard.waitingTime(task, snapshot) || stamp : stamp)}</span></span>
-      <span class="task-meta mono">${esc([task.issue_ref, task.task_id].filter(Boolean).join(" · "))}</span>
-      <span class="task-state ${tone(task.state)}">${esc(waiting || label(task.state))}</span>
-    </button>`;
-  }
-
   function findTaskButton(id, view = "taskLanes") {
     return [...$(view).querySelectorAll("[data-task-view]")].find((button) => button.dataset.id === id);
   }
 
   function renderBoard() {
-    workBoard.render(snapshot.work_board, selectedId, taskButton);
+    workBoard.render(snapshot.work_board, selectedId, (task) => workBoard.taskButton(task, snapshot, format));
     v1?.render(snapshot, selectedId, format);
   }
 
   function renderSnapshot() {
     const tasks = currentTasks();
     $("boardPlaceholder").hidden = true;
-    $("generatedAt").textContent = `갱신 ${time(snapshot.generated_at)}`;
+    $("generatedAt").textContent = `갱신 ${fullTime(snapshot.generated_at)}`;
     const coordinator = snapshot.coordinator || {};
     $("cmdLeader").textContent = coordinator.leader || "공석";
-    $("cmdLease").textContent = coordinator.lease_until ? `임기 ${coordinator.term ?? "—"} · 만료 ${time(coordinator.lease_until)}` : "";
+    $("cmdLease").textContent = [
+      v1.leaseLabel(coordinator.status),
+      coordinator.lease_until ? `임기 ${coordinator.term ?? "—"} · 만료 ${fullTime(coordinator.lease_until)}` : "",
+    ].filter(Boolean).join(" · ");
     const pool = snapshot.pool || {};
+    const stale = snapshot.work_board?.stale || 0;
+    $("hudStale").textContent = stale ? `응답 지연 ${stale.toLocaleString("ko-KR")}건` : "";
     $("hudPool").textContent = `${pool.running ?? 0} / ${pool.max_total || "제한 없음"}`;
     const agents = snapshot.agents || [];
     $("squadCount").textContent = `${agents.length}명`;
@@ -201,7 +200,7 @@
       $("detailBox").innerHTML = monitorDetailMarkup(result, task.task_id, format, v1);
       if (historyOpen) $("detailBox").querySelector(".v1-messages").open = true;
       displayedDetail = key;
-      $("cancelOneBtn")?.addEventListener("click", () => cancelTasks([task]));
+      $("cancelOneBtn")?.addEventListener("click", () => askCancel([task]));
     } catch (error) {
       if (!request.signal.aborted && displayedDetail !== key) {
         $("detailBox").innerHTML = `<p class="empty">상세 정보를 불러오지 못했습니다. 작업을 다시 선택하세요. (${esc(error.message)})</p>`;
@@ -211,9 +210,21 @@
     }
   }
 
+  function askCancel(tasks) {
+    if (canceling || $("connection").dataset.state !== "ready" || !tasks.length || cancelDialog.open) return;
+    cancelSelection = tasks;
+    $("cancelQuestion").textContent = `선택한 작업 ${tasks.length}건을 취소할까요?`;
+    cancelDialog.returnValue = "";
+    cancelDialog.showModal();
+  }
+
+  cancelDialog.addEventListener("close", () => {
+    const tasks = cancelSelection;
+    cancelSelection = [];
+    if (cancelDialog.returnValue === "cancel-tasks") cancelTasks(tasks);
+  });
   async function cancelTasks(tasks) {
-    if (canceling || $("connection").dataset.state !== "ready" || !tasks.length
-        || !confirm(`작업 ${tasks.length}건을 취소할까요?`)) return;
+    if (canceling || $("connection").dataset.state !== "ready" || !tasks.length) return;
     canceling = true;
     $("abortBtn").disabled = true;
     if ($("cancelOneBtn")) $("cancelOneBtn").disabled = true;
@@ -252,7 +263,7 @@
     if (disclosure) disclosure.open = true;
     target.focus();
   };
-  $("abortBtn").onclick = () => cancelTasks(visibleTasks().filter(canCancel));
+  $("abortBtn").onclick = () => askCancel(visibleTasks().filter(canCancel));
   workBoard.bind(() => {
     showError();
     setConnection("loading", "목록 갱신 중");

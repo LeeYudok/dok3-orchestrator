@@ -93,5 +93,5 @@ window.monitorV1 = (() => {
     if (current) render(current.snapshot, current.selectedId, current.format);
   });
 
-  return { render, messages };
+  return { render, messages, leaseLabel: (status) => leaseLabels[status] || "" };
 })();

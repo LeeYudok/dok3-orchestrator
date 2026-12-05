@@ -22,6 +22,6 @@ func readMonitorSnapshot(d *dispatch.Dispatcher, r *http.Request, standard, work
 	for _, key := range []string{"progress", "attention", "failed", "queue", "done"} {
 		pages[key], _ = strconv.Atoi(query.Get("page_" + key))
 	}
-	snapshot.WorkBoard = snapshot.WorkBoard.Page(pages, query.Get("queue"))
+	snapshot.WorkBoard = snapshot.WorkBoard.Page(pages, query.Get("queue"), query.Get("history"))
 	return snapshot, nil
 }

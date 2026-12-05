@@ -156,3 +156,50 @@ button:disabled { opacity: .54; cursor: default; }
   .overview { margin-bottom: 18px; }
   .workspace { gap: 22px; }
 }
+
+.cancel-dialog {
+  width: min(420px, calc(100% - 32px));
+  padding: 20px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.cancel-dialog::backdrop { background: #080e10b8; }
+.cancel-dialog p { margin-block: 8px 18px; color: var(--muted); }
+.cancel-dialog form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+.prompt-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.prompt-source { margin-top: 8px; color: var(--muted); }
+.prompt-source summary { cursor: pointer; margin-bottom: 6px; }
+.markdown-dialog {
+  width: min(800px, calc(100% - 32px));
+  max-height: 86dvh;
+  padding: 16px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.markdown-dialog::backdrop { background: #080e10b8; }
+.markdown-body {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.markdown-preview { max-height: 280px; margin-top: 6px; background: var(--bg); border-radius: 6px; }
+.markdown-dialog .markdown-body { max-height: calc(86dvh - 76px); }
+.markdown-body > * + * { margin-top: 12px; }
+.markdown-body h1 { font-size: 24px; line-height: 1.25; }
+.markdown-body h2 { font-size: 20px; }
+.markdown-body h3 { font-size: 17px; }
+.markdown-body ul, .markdown-body ol { padding-inline-start: 22px; }
+.markdown-body blockquote { margin-inline: 0; padding-inline: 12px; border-left: 2px solid var(--line); color: var(--muted); }
+.markdown-body a { color: var(--accent); }
+.markdown-body :not(pre) > code { padding: 2px 4px; background: var(--raised); border-radius: 4px; }
+.detail-content .markdown-body pre, .markdown-body pre { max-height: none; white-space: pre; overflow: auto; }
+.markdown-body pre { background: var(--bg); padding: 10px; border-radius: 6px; }
+.markdown-body td, .markdown-body th { padding: 6px 8px; text-align: start; border: 1px solid var(--line); }
+.markdown-body table { border-collapse: collapse; }

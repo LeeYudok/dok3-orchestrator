@@ -10,7 +10,7 @@
 <header class="topbar">
   <div class="topbar-inner">
     <nav class="versions" aria-label="모니터 버전">
-      <a href="/v1/ui" data-version="v1">v1</a><a href="/v2/ui">v2</a><a href="/v3/ui">v3</a><a href="/v4/ui" data-version="v4">v4</a>
+      <a href="/v1/ui" aria-current="page">v1</a><a href="/v2/ui">v2</a><a href="/v3/ui">v3</a>
     </nav>
     <div class="controls">
       <label class="auto"><input type="checkbox" id="autoToggle" checked /> 3초마다 갱신</label>
@@ -62,7 +62,7 @@
     <aside class="operations" aria-label="운영 정보">
       <dl class="system">
         <div><dt>지휘자</dt><dd id="cmdLeader">—</dd><dd id="cmdLease" class="muted"></dd></div>
-        <div><dt>사용 중인 슬롯</dt><dd id="hudPool" class="mono">—</dd></div>
+        <div><dt>사용 중인 슬롯</dt><dd id="hudPool" class="mono">—</dd><dd id="hudStale" class="status-warning"></dd></div>
       </dl>
       <details class="activity">
         <summary>이 화면의 변경 기록 <span id="logCount" class="muted mono">0</span></summary>
@@ -74,6 +74,21 @@
     </aside>
     <!-- MONITOR_EXT -->
   </div>
+  <dialog id="markdownDialog" class="markdown-dialog" aria-labelledby="markdownHeading">
+    <div class="prompt-heading">
+      <h2 id="markdownHeading">작업 지시</h2>
+      <form method="dialog"><button type="submit" autofocus>닫기</button></form>
+    </div>
+    <article id="markdownDocument" class="markdown-body" aria-label="작업 지시 본문" tabindex="0"></article>
+  </dialog>
+  <dialog id="cancelDialog" class="cancel-dialog" aria-labelledby="cancelHeading" aria-describedby="cancelQuestion">
+    <h2 id="cancelHeading">작업 취소 확인</h2>
+    <p id="cancelQuestion"></p>
+    <form method="dialog">
+      <button type="submit" value="back" autofocus>돌아가기</button>
+      <button id="confirmCancel" type="submit" value="cancel-tasks" class="danger">취소 실행</button>
+    </form>
+  </dialog>
 </main>
 <script>/* MONITOR_SCRIPT */</script>
 </body>

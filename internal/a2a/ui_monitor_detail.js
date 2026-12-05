@@ -1,4 +1,4 @@
-function monitorDetailMarkup(result, taskId, { esc, label, canCancel, time }, v1) {
+function monitorDetailMarkup(result, taskId, { esc, label, canCancel, time, fullTime }, v1) {
   const task = result.task || result;
   const job = task.job || {};
   const messages = result.messages || task.messages || [];
@@ -9,9 +9,10 @@ function monitorDetailMarkup(result, taskId, { esc, label, canCancel, time }, v1
   return `<div class="detail-content">
     <div><h3>${esc(task.title || taskId)}</h3>
       <p class="muted">${esc([task.assignee, label(task.state), job.session_name || task.session_name, job.phase].filter(Boolean).join(" · "))}</p>
+      <p class="muted mono">${esc(`등록 ${fullTime(task.created_at)} · 갱신 ${fullTime(task.updated_at)}`)}</p>
       ${job.attempts != null ? `<p class="muted">시도 ${esc(job.attempts)} / ${esc(job.max_attempts ?? "—")}</p>` : ""}
     </div>
-    ${block("작업 지시", job.prompt)}
+    ${job.prompt ? window.monitorMarkdown.taskPrompt(job.prompt, esc) : ""}
     ${block("인계 이력", handoffs.join("\n"))}
     ${block("대체 에이전트", (job.fallback || []).join(" → "))}
     ${block("최근 오류", job.last_error)}

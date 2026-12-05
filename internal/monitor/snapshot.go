@@ -158,7 +158,7 @@ func build(raw board.Snapshot, cards []agents.Card, now time.Time, staleAfter ti
 		out.Tasks = append(out.Tasks, buildTask(task))
 	}
 	if includeWorkBoard {
-		out.WorkBoard = buildWorkBoard(tasks)
+		out.WorkBoard = buildWorkBoard(tasks, now, staleAfter)
 	}
 
 	sessions := append([]board.NamedSession(nil), raw.Sessions...)

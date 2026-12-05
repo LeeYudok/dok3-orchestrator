@@ -39,7 +39,11 @@ window.monitorWorkBoard = (() => {
         <button type="button" data-page-section="${key}" data-page-step="1">다음</button>
       </nav>`;
     if (key === "done") return `<details class="work-disclosure work-done" data-work-section="done">
-      <summary id="work-done">완료·취소 <span id="work-count-done" class="mono muted"></span></summary>${listing}</details>`;
+      <summary id="work-done">완료·취소 <span id="work-count-done" class="mono muted"></span></summary>
+      <label class="queue-filter history-filter">종료 상태
+        <select id="historyFilter"><option value="">전체</option><option value="completed">완료</option><option value="canceled">취소</option></select>
+      </label>
+      ${listing}</details>`;
     return `<section class="work-section work-${key}" data-work-section="${key}" aria-labelledby="work-${key}">
       <div class="work-section-head">${heading}${key === "queue" ? queueControl : ""}</div>
       ${listing}</section>`;
@@ -48,11 +52,13 @@ window.monitorWorkBoard = (() => {
   summary.innerHTML = sections.slice(0, 4).map(([key, title]) =>
     `<a class="work-summary-${key}" href="#work-${key}"><span>${title}</span><strong id="work-total-${key}">—</strong></a>`).join("");
   root.innerHTML = sections.map(([key, title]) => sectionMarkup(key, title)).join("");
-  const filter = $("queueFilter");
+  const queueFilter = $("queueFilter");
+  const historyFilter = $("historyFilter");
 
   function requestURL() {
     const query = new URLSearchParams({ view: "v1" });
-    if (filter.value) query.set("queue", filter.value);
+    if (queueFilter.value) query.set("queue", queueFilter.value);
+    if (historyFilter.value) query.set("history", historyFilter.value);
     for (const [key, page] of Object.entries(requestedPages)) query.set("page_" + key, page);
     return "/monitor/snapshot?" + query.toString();
   }
@@ -65,10 +71,12 @@ window.monitorWorkBoard = (() => {
       requestedPages[key] = current.sections[key].page + Number(pageButton.dataset.pageStep);
       reload();
     });
-    filter.addEventListener("change", () => {
-      requestedPages.queue = 1;
-      reload();
-    });
+    for (const [control, section] of [[queueFilter, "queue"], [historyFilter, "done"]]) {
+      control.addEventListener("change", () => {
+        requestedPages[section] = 1;
+        reload();
+      });
+    }
   }
 
   function updateList(key, selectedId, html) {
@@ -99,7 +107,7 @@ window.monitorWorkBoard = (() => {
     }
     const queueCounts = board.queue_counts;
     const queueTotal = Object.values(queueCounts).reduce((total, count) => total + count, 0);
-    for (const option of filter.options) {
+    for (const option of queueFilter.options) {
       const label = queueLabels[option.value] || "전체";
       option.textContent = `${label} (${countText(option.value ? queueCounts[option.value] || 0 : queueTotal)})`;
     }
@@ -107,7 +115,7 @@ window.monitorWorkBoard = (() => {
       const { total, page, pages, tasks } = board.sections[key];
       const counter = $("work-total-" + key);
       if (counter) counter.textContent = countText(key === "queue" ? queueTotal : total);
-      $("work-count-" + key).textContent = countText(total);
+      $("work-count-" + key).textContent = countText(key === "done" ? board.history_total : total);
       updateList(key, selectedId, tasks.map(taskButton).join("") || `<p class="empty">${empty}</p>`);
       const pager = $("work-pager-" + key);
       const [prev, next] = pager.querySelectorAll("button");
@@ -133,13 +141,27 @@ window.monitorWorkBoard = (() => {
     return queueLabels[task.queue_status];
   };
 
-  function waitingTime(task, snapshot) {
-    const minutes = Math.floor((Date.parse(snapshot.generated_at) - Date.parse(task.created_at)) / 60_000);
+  function ageLabel(since, now) {
+    const minutes = Math.floor((Date.parse(now) - Date.parse(since)) / 60_000);
     if (!Number.isFinite(minutes) || minutes < 0) return "";
-    if (minutes >= 1440) return `${Math.floor(minutes / 1440)}일 대기`;
-    if (minutes >= 60) return `${Math.floor(minutes / 60)}시간 대기`;
-    return `${minutes}분 대기`;
+    if (minutes >= 1440) return `${Math.floor(minutes / 1440)}일`;
+    if (minutes >= 60) return `${Math.floor(minutes / 60)}시간`;
+    return `${minutes}분`;
   }
 
-  return { bind, render, requestURL, tasks, queueHint, waitingTime };
+  function taskButton(task, snapshot, { esc, label, tone, time, fullTime, canCancel }) {
+    const state = task.stale ? "stale" : task.state;
+    const age = ageLabel(task.stale ? task.updated_at : task.created_at, snapshot.generated_at);
+    const suffix = task.stale ? "미갱신" : task.state === "submitted" ? "대기" : "경과";
+    const stamp = canCancel(task) && age ? `${age} ${suffix}` : time(task.updated_at);
+    const dates = `등록 ${fullTime(task.created_at)} · 갱신 ${fullTime(task.updated_at)}`;
+    return `<button class="task" type="button" data-task-view="taskLanes" data-id="${esc(task.task_id)}" aria-pressed="false">
+      <span class="task-top"><strong>${esc(task.assignee || "미배정")}</strong>
+        <span class="task-time mono" title="${esc(dates)}">${esc(stamp)}</span></span>
+      <span class="task-meta mono">${esc([task.issue_ref, task.task_id].filter(Boolean).join(" · "))}</span>
+      <span class="task-state ${tone(state)}">${esc(queueHint(task) || label(state))}</span>
+    </button>`;
+  }
+
+  return { bind, render, requestURL, tasks, taskButton };
 })();
