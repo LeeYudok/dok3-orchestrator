@@ -38,9 +38,9 @@ window.monitorWorkBoard = (() => {
         <span id="work-page-${key}" class="mono muted" aria-live="polite"></span>
         <button type="button" data-page-section="${key}" data-page-step="1">다음</button>
       </nav>`;
-    if (key === "done") return `<details class="work-disclosure work-done">
-      <summary>완료·취소 <span id="work-count-done" class="mono muted"></span></summary>${listing}</details>`;
-    return `<section class="work-section work-${key}" aria-labelledby="work-${key}">
+    if (key === "done") return `<details class="work-disclosure work-done" data-work-section="done">
+      <summary id="work-done">완료·취소 <span id="work-count-done" class="mono muted"></span></summary>${listing}</details>`;
+    return `<section class="work-section work-${key}" data-work-section="${key}" aria-labelledby="work-${key}">
       <div class="work-section-head">${heading}${key === "queue" ? queueControl : ""}</div>
       ${listing}</section>`;
   }

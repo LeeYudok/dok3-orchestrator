@@ -45,10 +45,12 @@ func TestWorkBoardQueueReadinessUsesCurrentPrerequisites(t *testing.T) {
 		{TaskID: "dependency", State: "failed"},
 		{TaskID: "done", State: "completed"},
 		{TaskID: "ready", State: "submitted", Queue: &board.TaskQueue{
-			Approved: true, DependsOn: []string{"done"}, BlockedReason: board.ReasonWaitingDependency,
+			Approved: true, DependsOn: []string{"done"}, BlockedReason: board.ReasonWaitingDependency, BlockedDetail: "previous wait",
 		}},
 		{TaskID: "approval", State: "submitted", Queue: &board.TaskQueue{}},
-		{TaskID: "dependent", State: "submitted", Queue: &board.TaskQueue{Approved: true, DependsOn: []string{"dependency"}}},
+		{TaskID: "dependent", State: "submitted", Queue: &board.TaskQueue{
+			Approved: true, DependsOn: []string{"dependency"}, BlockedReason: board.ReasonPoolFull, BlockedDetail: "old pool detail",
+		}},
 		{TaskID: "capacity", State: "submitted", Queue: &board.TaskQueue{Approved: true, BlockedReason: board.ReasonPoolFull}},
 		{TaskID: "manual", State: "submitted"},
 	}
@@ -58,10 +60,14 @@ func TestWorkBoardQueueReadinessUsesCurrentPrerequisites(t *testing.T) {
 			t.Errorf("queue counts = %+v", full.QueueCounts)
 		}
 	}
+	ready := full.Page(nil, "ready").Sections["queue"].Tasks[0]
+	if ready.BlockedReason != "" || ready.BlockedDetail != "" {
+		t.Fatalf("ready task has stale blocker: %+v", ready)
+	}
 	filtered := full.Page(nil, "dependency")
 	queue := filtered.Sections["queue"]
 	if queue.Total != 1 || queue.Tasks[0].BlockedReason != board.ReasonDependencyBlocked ||
-		filtered.Sections["progress"].Total != 1 || filtered.QueueCounts["ready"] != 1 {
+		queue.Tasks[0].BlockedDetail != "선행 작업 dependency 종료(failed)" || filtered.Sections["progress"].Total != 1 || filtered.QueueCounts["ready"] != 1 {
 		t.Fatalf("filtered board = %+v", filtered)
 	}
 }

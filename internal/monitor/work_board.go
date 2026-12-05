@@ -33,17 +33,21 @@ func buildWorkBoard(tasks []board.Task) *WorkBoard {
 		Sections:    make(map[string]WorkSection, 5),
 		QueueCounts: make(map[string]int, 5),
 	}
-	prerequisites := board.QueuePrerequisiteReasons(tasks)
+	prerequisites := board.QueuePrerequisiteBlockers(tasks)
 	queuedAt := make(map[string]float64)
 	for _, task := range tasks {
 		item := WorkTask{Task: buildTask(task)}
 		section := workSection(task.State)
 		if section == "queue" {
 			queuedAt[task.TaskID] = task.CreatedAt
-			item.QueueStatus = queueStatus(task, prerequisites[task.TaskID])
+			prerequisite := prerequisites[task.TaskID]
+			item.QueueStatus = queueStatus(task, prerequisite.Reason)
 			out.QueueCounts[item.QueueStatus]++
-			if reason := prerequisites[task.TaskID]; reason != "" {
-				item.BlockedReason = reason
+			switch item.QueueStatus {
+			case "ready", "manual":
+				item.BlockedReason, item.BlockedDetail = "", ""
+			case "approval", "dependency":
+				item.BlockedReason, item.BlockedDetail = prerequisite.Reason, prerequisite.Detail
 			}
 		}
 		group := out.Sections[section]

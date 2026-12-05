@@ -15,6 +15,7 @@
   let snapshot;
   let selectedId = "";
   let selectedView = "taskLanes";
+  let selectedSection;
   let displayedDetail = "";
   let snapshotRequest;
   let detailRequest;
@@ -104,6 +105,7 @@
     const request = snapshotRequest = new AbortController();
     try {
       const response = await fetch(workBoard.requestURL(), { headers: authHeaders(), signal: request.signal });
+      if (request.signal.aborted) return;
       if (response.status === 401 || response.status === 403) {
         clearSnapshot();
         showToken(true);
@@ -121,7 +123,6 @@
     } catch (error) {
       if (request.signal.aborted) return;
       setConnection("error", snapshot ? "갱신 지연" : "연결 실패");
-      if (snapshot) showError(`목록을 갱신하지 못했습니다. 다시 시도하세요. (${error.message})`);
       if (!snapshot) $("boardPlaceholder").textContent = `상태를 불러오지 못했습니다. 새로고침으로 다시 시도하세요. (${error.message})`;
       $("abortBtn").disabled = true;
     } finally {
@@ -233,6 +234,7 @@
     const task = currentTasks().find((item) => item.task_id === id);
     if (!task) return;
     selectedView = button.dataset.taskView;
+    selectedSection = button.closest("[data-work-section]")?.dataset.workSection;
     if (selectedId !== id) {
       selectedId = id;
       displayedDetail = "";
@@ -243,9 +245,20 @@
     $("detailHeading").focus();
     loadTaskDetail(task);
   });
-  $("backToTask").onclick = () => (findTaskButton(selectedId, selectedView) || findTaskButton(selectedId))?.focus();
+  $("backToTask").onclick = () => {
+    const fallback = selectedSection ? $("work-" + selectedSection) : $("v1StateFilter");
+    const target = findTaskButton(selectedId, selectedView) || findTaskButton(selectedId) || fallback || $("boardHeading");
+    const disclosure = target.closest("details");
+    if (disclosure) disclosure.open = true;
+    target.focus();
+  };
   $("abortBtn").onclick = () => cancelTasks(visibleTasks().filter(canCancel));
-  workBoard.bind(() => { showError(); refresh({ replace: true }); });
+  workBoard.bind(() => {
+    showError();
+    setConnection("loading", "목록 갱신 중");
+    $("abortBtn").disabled = true;
+    refresh({ replace: true });
+  });
   $("refreshBtn").onclick = () => { showError(); refresh({ replace: true }); };
   $("tokenToggleBtn").onclick = () => {
     showToken($("tokenBar").hidden);
