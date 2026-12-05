@@ -4,13 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>작업 모니터 · dok3orchestrator</title>
-<style>/* V4_STYLE */</style>
+<style>/* MONITOR_STYLE */</style>
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-inner">
     <nav class="versions" aria-label="모니터 버전">
-      <a href="/v1/ui">v1</a><a href="/v2/ui">v2</a><a href="/v3/ui">v3</a><a href="/v4/ui" aria-current="page">v4</a>
+      <a href="/v1/ui" data-version="v1">v1</a><a href="/v2/ui">v2</a><a href="/v3/ui">v3</a><a href="/v4/ui" data-version="v4">v4</a>
     </nav>
     <div class="controls">
       <label class="auto"><input type="checkbox" id="autoToggle" checked /> 3초마다 갱신</label>
@@ -45,7 +45,7 @@
     <section class="details" aria-labelledby="detailHeading">
       <div class="section-head detail-head">
         <h2 id="detailHeading" tabindex="-1">작업 상세</h2>
-        <button id="backToTask" type="button" hidden>작업 보드로</button>
+        <button id="backToTask" type="button" hidden>선택한 작업으로</button>
       </div>
       <div id="detailBox"><p class="empty">작업을 선택하면 상세 정보가 표시됩니다.</p></div>
     </section>
@@ -71,8 +71,9 @@
         <button id="abortBtn" type="button" class="danger" disabled>표시된 대기·진행 작업 취소</button>
       </div>
     </aside>
+    <!-- MONITOR_EXT -->
   </div>
 </main>
-<script>/* V4_SCRIPT */</script>
+<script>/* MONITOR_SCRIPT */</script>
 </body>
 </html>
