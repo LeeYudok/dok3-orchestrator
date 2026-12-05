@@ -124,10 +124,10 @@ func TestV4UIHasNoEmojiOrExternalURLs(t *testing.T) {
 
 // v4 화면 스크립트가 300줄 규칙과 멈춤 계산 일관성을 지키는지 본다.
 func TestV4ScriptSizeAndStaleSource(t *testing.T) {
-	if lines := bytes.Count(uiMonitorScript, []byte("\n")) + 1; lines > 300 {
+	if lines := bytes.Count(uiV4Script, []byte("\n")) + 1; lines > 300 {
 		t.Errorf("ui_monitor.js has %d lines, want <= 300", lines)
 	}
-	script := string(uiMonitorScript)
+	script := string(uiV4Script)
 	if !strings.Contains(script, "F.staleCount(tasks, snapshot)") {
 		t.Error("상단 멈춤 수가 작업별 계산값이 아니라 풀 집계를 쓰고 있다")
 	}
@@ -140,7 +140,35 @@ func TestV4ScriptSizeAndStaleSource(t *testing.T) {
 			t.Errorf("ui_monitor.js 가 pool.stale 을 직접 표시하고 있다: %q", code)
 		}
 	}
-	if !strings.Contains(string(uiMonitorFormat), "function isStale(") {
-		t.Error("멈춤 판정은 ui_monitor_format.js 한 곳에 있어야 한다")
+	if !strings.Contains(string(uiV4Format), "function isStale(") {
+		t.Error("멈춤 판정은 ui_v4_format.js 한 곳에 있어야 한다")
+	}
+}
+
+// v4 개선이 v1 화면(/·/ui·/v1/ui)을 바꾸지 않았는지 본다.
+func TestV4ChangesDoNotLeakIntoV1(t *testing.T) {
+	page := func(path string) string {
+		rec := httptest.NewRecorder()
+		withPublicUI(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Body.String()
+	}
+	v1 := page("/v1/ui")
+	v4 := page("/v4/ui")
+	for _, marker := range []string{`class="sprite"`, `id="cancelPanel"`, "window.monitorFormat"} {
+		if strings.Contains(v1, marker) {
+			t.Errorf("v1 화면에 v4 전용 요소 %q 가 들어갔다", marker)
+		}
+		if !strings.Contains(v4, marker) {
+			t.Errorf("v4 화면에 %q 가 없다", marker)
+		}
+	}
+	if !strings.Contains(v1, `id="v1Insights"`) {
+		t.Error("v1 화면에서 v1 전용 섹션이 사라졌다")
+	}
+	if strings.Contains(v4, `id="v1Insights"`) {
+		t.Error("v4 화면에 v1 전용 섹션이 들어갔다")
+	}
+	if !strings.Contains(v1, "표시된 대기·진행 작업 취소") {
+		t.Error("v1 화면의 취소 버튼 문구가 바뀌었다(공용 자산 침범)")
 	}
 }
